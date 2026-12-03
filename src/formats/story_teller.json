@@ -1,0 +1,18 @@
+{
+  "id": "story_teller",
+  "label": "Stick-figure micro-story",
+  "pitch": "A tiny narrated story with one character who wants something, a problem, a turn and a satisfying or funny ending.",
+  "voice": "narration",
+  "seconds": [40, 58],
+  "beats": [5, 10],
+  "structure": [
+    { "role": "hook", "job": "drop us into the character's situation with one odd detail" },
+    { "role": "setup", "job": "who they are and what they want" },
+    { "role": "obstacle", "job": "what goes wrong, escalating", "repeat": true },
+    { "role": "turn", "job": "the surprise or the clever move" },
+    { "role": "ending", "job": "the resolution, ideally echoing the hook, plus the one line to remember" },
+    { "role": "cta", "job": "short calm call to follow, max 9 words" }
+  ],
+  "voice_rules": "Warm, dry, deadpan narrator. Past tense or present tense, never mixed. Short sentences. Show actions, not feelings. No real people as characters. Speakable exactly as written: no brackets, emojis, symbols or URLs.",
+  "visual": "One recurring main character with a recognisable prop or colour. Each beat is a clear action pose. Contrast and escalation in scale. The ending mirrors the opening shot."
+}

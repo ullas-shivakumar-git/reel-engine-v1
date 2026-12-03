@@ -1,0 +1,30 @@
+{
+  "name": "anythingclub-engine",
+  "version": "1.0.0",
+  "description": "AnythingClub Engine v1 - zero-cost stick-figure explainer shorts, rendered from code.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "ace": "src/cli.js"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "doctor": "node src/cli.js doctor",
+    "new": "node src/cli.js new",
+    "studio": "node src/cli.js studio",
+    "trends": "node src/cli.js trends",
+    "watch": "node src/cli.js watch",
+    "status": "node src/cli.js status",
+    "preview": "node src/cli.js preview",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@fontsource/kalam": "^5.1.1",
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0",
+    "playwright": "^1.49.1"
+  }
+}

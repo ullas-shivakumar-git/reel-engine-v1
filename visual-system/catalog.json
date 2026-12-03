@@ -1,0 +1,66 @@
+{
+  "poses": ["standing", "pointing", "walking", "sitting", "confused", "thinking", "surprised", "celebrating"],
+  "expressions": ["neutral", "surprised", "confused", "pleased"],
+  "props": ["box", "arrow", "speech_bubble", "chart", "coin", "building", "door", "question_mark", "clock", "magnifier"],
+  "art": ["molecule", "ice_cube", "water_drop", "flame", "sun", "moon", "cloud", "rain_cloud", "lightning", "tree", "leaf", "mountain", "wave", "fish", "bird", "heart", "brain", "eye", "ear", "hand", "lightbulb", "gear", "phone", "laptop", "headphones", "car", "plane", "rocket", "planet", "earth", "money_note", "lock", "key", "book", "battery", "magnet", "thermometer", "cup", "glass", "fridge", "house", "sound_waves", "microscope", "cell", "atom", "crowd", "cross", "check", "star", "footprint"],
+  "backgrounds": ["plain", "outdoors", "water", "underwater", "cold", "warm", "night", "room", "city", "lab", "burst"],
+  "camera": ["none", "push_in", "pull_out", "zoom_to", "pan_left", "pan_right", "shake"],
+  "loops": ["none", "float", "sway", "spin", "pulse", "shake"],
+  "patterns": ["scatter", "ring", "line", "grid", "honeycomb", "pile"],
+  "prop_positions": ["left", "right", "top_left", "top_right", "above"],
+  "motions": ["slide_up", "slide_left", "slide_right", "pop", "fade", "none"],
+  "templates": {
+    "composition": {
+      "use": "The expressive one: free layers of figures, art, images, text and swarms that enter, move and swap on spoken words. Use it whenever the line describes something happening.",
+      "slots": { "headline": "string?, max 5 words", "layers": "Layer[] (1-6), drawn back to front" }
+    },
+    "title_card": {
+      "use": "The hook. Big title text, optional figure under it.",
+      "slots": { "title": "string, max 9 words", "subtitle": "string?, max 8 words", "figure": "Figure?" }
+    },
+    "figure_scene": {
+      "use": "The workhorse. One figure in a pose acting out the beat, with 0-2 props and an optional headline.",
+      "slots": { "headline": "string?, max 7 words", "figure": "Figure", "props": "Prop[] (0-2)" }
+    },
+    "two_figures": {
+      "use": "Comparison or interaction: two figures side by side with short labels.",
+      "slots": { "headline": "string?, max 7 words", "left": "Figure + label (max 3 words)", "right": "Figure + label (max 3 words)", "vs": "boolean?" }
+    },
+    "stat_reveal": {
+      "use": "A single striking number counting up, with a label and an optional reacting figure.",
+      "slots": { "value": "number", "prefix": "string?, e.g. $", "suffix": "string?, e.g. % or x or km", "decimals": "int?", "label": "string, max 8 words", "figure": "Figure?" }
+    },
+    "list_reveal": {
+      "use": "2 to 4 short points revealed one by one.",
+      "slots": { "headline": "string, max 6 words", "items": "string[] (2-4, each max 5 words)", "figure": "Figure?" }
+    },
+    "speech_bubble": {
+      "use": "The figure says or asks something. Quotes, objections, punchlines.",
+      "slots": { "text": "string, max 12 words", "figure": "Figure" }
+    },
+    "big_text": {
+      "use": "Kinetic typography: the line itself, one word emphasised. Use sparingly for the key idea.",
+      "slots": { "text": "string, max 10 words", "emphasis": "string?, one word from text" }
+    },
+    "end_card": {
+      "use": "Last beat only. Channel name and call to action.",
+      "slots": { "line": "string?, max 8 words" }
+    }
+  },
+  "types": {
+    "Figure": { "pose": "one of poses, or an array of 2 poses to change mid-beat", "expression": "one of expressions", "flip": "boolean?, faces left", "label": "string?" },
+    "Layer": {
+      "kind": "figure | art | prop | image | text | swarm",
+      "x,y": "centre, 0-100 of the stage (y 0 top, 100 = where feet stand)",
+      "size": "width as % of frame, 8-92 (figures 35-60, main object 35-60, small object 15-25)",
+      "name": "art/prop/swarm: one of art or props (swarm may also use 'figure')",
+      "shapes": "art, optional: draw your own in a 200x200 box when nothing in art fits: [{d:'M..'} | {c:[cx,cy,r]} | {e:[cx,cy,rx,ry]} | {r:[x,y,w,h,rx]}], each with f (fill) and s (stroke) from none,paper,ink,accent,soft,shade,blue,green,sun. Under 12 simple shapes.",
+      "pose,expression,flip,talk": "figure", "text,big": "text, max 5 words", "label": "art/prop, max 3 words",
+      "at": "a word from this shot's line; the layer appears when it is spoken", "out": "a word; the layer leaves",
+      "enter": "one of motions", "loop": "one of loops", "rotate": "degrees",
+      "move": "{x, y, scale, rotate, at: word, dur: seconds} where it goes",
+      "n,item_size,from,to,cue,links": "swarm: count 2-24, item width %, pattern before and after, the word that triggers the change, links draws dashed bonds. honeycomb with links shows a lattice"
+    },
+    "Prop": { "name": "one of props or art", "position": "one of prop_positions", "label": "string?, max 3 words", "text": "string?, only for speech_bubble, max 8 words" }
+  }
+}

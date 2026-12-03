@@ -1,0 +1,16 @@
+{
+  "id": "explainer",
+  "label": "Stick-figure explainer",
+  "pitch": "Answers one curious question by showing the mechanism step by step; ends on a one-line insight.",
+  "voice": "narration",
+  "seconds": [40, 58],
+  "beats": [5, 10],
+  "structure": [
+    { "role": "hook", "job": "a specific surprising question or broken rule, under 2 seconds" },
+    { "role": "body", "job": "one step of the mechanism per beat, each building on the last", "repeat": true },
+    { "role": "payoff", "job": "the one-sentence insight, echoing the hook" },
+    { "role": "cta", "job": "short calm call to follow, max 9 words" }
+  ],
+  "voice_rules": "Calm, dry, quietly funny. Short plain sentences, one idea each. Concrete images before names. No hype words, no filler. Only checkable facts. Speakable exactly as written: no brackets, emojis, symbols or URLs.",
+  "visual": "Show the mechanism happening: things move, stack, split, flow. One running metaphor. The payoff shot returns to the hook image, now understood."
+}

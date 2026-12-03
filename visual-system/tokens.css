@@ -1,0 +1,77 @@
+/* AnythingClub visual system — the single source of every colour, size and duration.
+   Nothing in a template hardcodes one of these. Change the channel's look here. */
+@font-face {
+  font-family: 'AC Hand';
+  src: url('fonts/ac-hand-700.woff2') format('woff2');
+  font-weight: 700;
+}
+@font-face {
+  font-family: 'AC Hand';
+  src: url('fonts/ac-hand-400.woff2') format('woff2');
+  font-weight: 400;
+}
+
+:root {
+  /* palette: one ink, one paper, one accent used sparingly */
+  --paper: #f7f4ec;
+  --ink: #1d1d22;
+  --accent: #ff5a36;
+  --accent-soft: #ffe2d8;
+  --muted: #8b8a90;
+  --paper-shade: #ebe6d9;
+  /* pale tints for backgrounds and art fills only; ink and accent still lead */
+  --tint-blue: #cfe6ef;
+  --tint-green: #d5e6c6;
+  --tint-sun: #ffe09a;
+  --tint-dusk: #dcd6ea;
+
+  /* type */
+  --font: 'AC Hand', 'Comic Sans MS', sans-serif;
+  --type-hero: 128px;
+  --type-title: 96px;
+  --type-head: 76px;
+  --type-body: 60px;
+  --type-small: 44px;
+  --type-caption: 70px;
+  --type-min: 36px;
+
+  /* line: one weight, round caps, everywhere */
+  --line: 11px;
+  --line-thin: 7px;
+
+  /* spacing + radii */
+  --space-1: 16px;
+  --space-2: 32px;
+  --space-3: 56px;
+  --space-4: 96px;
+  --radius: 28px;
+
+  /* safe areas (platform UI covers these) */
+  --safe-top: 230px;
+  --safe-bottom: 400px;
+  --safe-left: 70px;
+  --safe-right: 150px;
+
+  /* motion vocabulary: one easing curve, fixed durations */
+  --ease: 0.22, 0.9, 0.3, 1;
+  --dur-enter: 0.42;
+  --dur-exit: 0.25;
+  --dur-pose: 0.5;
+  --stagger: 0.35;
+
+  /* caption style */
+  --caption-color: var(--ink);
+  --caption-highlight: var(--accent);
+  --caption-stroke: 0px;
+  --caption-max-words: 4;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 700;
+  overflow: hidden;
+}

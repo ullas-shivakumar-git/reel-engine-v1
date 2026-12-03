@@ -1,0 +1,155 @@
+{
+  "channel": {
+    "name": "AnythingClub",
+    "handle": "@AnythingClub",
+    "niche": "everyday science and how things work",
+    "cta": "Follow for one thing explained a day."
+  },
+  "ai": {
+    "_note": "The AI orchestrator tries these in order, skipping providers without a key in .env and models cooling down after an error. Free model names change: run `ace ai models` and edit the lists.",
+    "pool": [
+      {
+        "provider": "gemini",
+        "models": [
+          "gemini-4-hydrogen",
+          "gemini-3.8-flash",
+          "gemini-flash-latest"
+        ]
+      },
+      {
+        "provider": "groq",
+        "models": [
+          "llama-3.3-70b-versatile",
+          "qwen/qwen3-32b"
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "models": [
+          "deepseek/deepseek-chat-v3-0324:free",
+          "meta-llama/llama-3.3-70b-instruct:free"
+        ]
+      },
+      {
+        "provider": "cerebras",
+        "models": [
+          "llama-3.3-70b"
+        ]
+      },
+      {
+        "provider": "mistral",
+        "models": [
+          "mistral-small-latest"
+        ]
+      },
+      {
+        "provider": "ollama",
+        "models": []
+      }
+    ],
+    "max_attempts": 8,
+    "timeout_sec": 240,
+    "cooldown_sec": {
+      "overloaded": 180,
+      "rate_limited": 900,
+      "unusable": 86400
+    }
+  },
+  "llm": {
+    "temperature": 0.8,
+    "max_calls_per_run": 8,
+    "max_studio_calls": 40
+  },
+  "trends": {
+    "dedup_days": 90
+  },
+  "trend_engine": {
+    "_note": "Daily scan of what is getting attention (IN + US), stored in data/trends.db. AI call 1 picks `picks` of the top `pick_from`.",
+    "regions": [
+      "IN",
+      "US"
+    ],
+    "max_wiki_searches": 30,
+    "shorts_per_region": 8,
+    "keep_observations_days": 90,
+    "weights": {
+      "breadth": 0.35,
+      "magnitude": 0.3,
+      "velocity": 0.2,
+      "freshness": 0.15
+    },
+    "pick_from": 50,
+    "picks": 20
+  },
+  "script": {
+    "wpm": 150,
+    "min_beats": 5,
+    "max_beats": 10,
+    "min_words": 120,
+    "max_words": 170,
+    "max_beat_words": 30
+  },
+  "voice": {
+    "filter_chain": [
+      "highpass=f=80",
+      "afftdn=nf=-25",
+      "agate=threshold=0.01:ratio=3:attack=20:release=250",
+      "acompressor=threshold=-18dB:ratio=3:attack=10:release=200",
+      "deesser=i=0.4",
+      "equalizer=f=3000:width_type=o:width=1.5:g=3",
+      "alimiter=limit=0.95"
+    ],
+    "loudnorm": "loudnorm=I=-14:TP=-1:LRA=11",
+    "max_sec": 60,
+    "max_transcript_diff": 0.25,
+    "whisper_model": "ggml-base.en.bin",
+    "director": {
+      "target_wpm": [
+        140,
+        165
+      ],
+      "target_pause_ms": [
+        400,
+        700
+      ],
+      "pause_surgery": true,
+      "max_pause_ms": 900,
+      "trailing_air_sec": 0.6
+    }
+  },
+  "render": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "fps_fallback": [
+      24
+    ],
+    "workers": 2,
+    "max_render_sec": 900,
+    "max_attempts": 2,
+    "jpeg_quality": 92
+  },
+  "music": {
+    "enabled": true,
+    "bed_db_below_voice": 16
+  },
+  "publish": {
+    "target": "local",
+    "youtube_privacy": "private",
+    "made_for_kids": false
+  },
+  "run": {
+    "max_run_sec": 1500,
+    "stale_after_hours": 48,
+    "exploration_share": 0.2
+  },
+  "ideation": {
+    "_note": "Phase A. About 8 AI calls: idea, storyboards, stories, round table (3), script.",
+    "max_formats": 5,
+    "max_trends": 20,
+    "max_evergreen": 10,
+    "ideas": 8,
+    "storyboards": 4,
+    "stories": 2
+  }
+}

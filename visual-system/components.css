@@ -1,0 +1,165 @@
+/* Component styles. Every value comes from tokens.css. */
+#stage {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.ac-scene {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.ac-scene.on {
+  display: block;
+}
+.ac-box {
+  position: absolute;
+  box-sizing: border-box;
+}
+.ac-text {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+  color: var(--ink);
+}
+.ac-accent {
+  color: var(--accent);
+}
+.ac-underline {
+  text-decoration: underline;
+  text-decoration-thickness: var(--line-thin);
+  text-underline-offset: 14px;
+}
+.ac-title {
+  font-weight: 700;
+}
+.ac-sub {
+  font-weight: 400;
+  color: var(--ink);
+}
+.ac-headline {
+  font-weight: 700;
+}
+.ac-label {
+  font-weight: 700;
+}
+.ac-figure-wrap {
+  position: absolute;
+}
+.ac-figure-wrap svg {
+  display: block;
+  overflow: visible;
+}
+.ac-shadow {
+  position: absolute;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--paper-shade);
+}
+.ac-prop {
+  position: absolute;
+}
+.ac-prop svg {
+  display: block;
+  overflow: visible;
+}
+.ac-prop-label {
+  position: absolute;
+  left: -30px;
+  right: -30px;
+  top: 100%;
+  margin-top: 8px;
+  text-align: center;
+  display: block;
+}
+.ac-bubble-text {
+  font-weight: 700;
+  text-align: center;
+  justify-content: center;
+}
+.ac-stat {
+  justify-content: center;
+  text-align: center;
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ac-vs {
+  position: absolute;
+  justify-content: center;
+  text-align: center;
+  color: var(--accent);
+}
+.ac-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.ac-row-num {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: var(--type-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ac-row-text {
+  flex: 1;
+  height: 100%;
+  justify-content: center;
+}
+.ac-big {
+  display: block;
+  text-align: center;
+  align-content: center;
+  line-height: 1.15;
+}
+.ac-word {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* captions: drawn in the page from word timings, not burned in afterwards */
+#captions {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: var(--type-caption);
+  line-height: 1.1;
+  color: var(--caption-color);
+  -webkit-text-stroke: var(--caption-stroke) var(--paper);
+}
+#captions .cw {
+  display: inline-block;
+  margin: 0 0.14em;
+}
+#captions .cw.now {
+  color: var(--caption-highlight);
+}
+
+/* shot layers: the camera moves art; text stays on the steady hud above it */
+.ac-cam, .ac-hud { position: absolute; inset: 0; }
+.ac-hud { pointer-events: none; }
+.ac-bg { position: absolute; left: -120px; top: -120px; }
+.ac-layer { position: absolute; transform-origin: 50% 50%; }
+.ac-layer > .ac-prop { left: 0; top: 0; }
+.ac-swarm { position: absolute; inset: 0; }
+.ac-swarm > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.ac-swarm-item { position: absolute; left: 0; top: 0; }
+.ac-swarm { pointer-events: none; }
+.ac-swarm-item, .ac-hud .ac-layer { pointer-events: auto; }
