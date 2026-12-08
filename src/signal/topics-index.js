@@ -21,9 +21,9 @@ export function recentlyPublished(days) {
 }
 
 /** Written when a topic is selected, so a persisting trend is never made twice. */
-export function recordTopic(slug, jobId, title) {
+export function recordTopic(slug, jobId, title, keys = []) {
   const idx = readJson(TOPICS_INDEX, []);
-  idx.push({ slug, title, job_id: jobId, date: new Date().toISOString() });
+  idx.push({ slug, title, job_id: jobId, keys, date: new Date().toISOString() });
   writeJson(TOPICS_INDEX, idx);
 }
 

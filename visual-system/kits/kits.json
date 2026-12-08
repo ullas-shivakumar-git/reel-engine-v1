@@ -1,0 +1,131 @@
+{
+  "flow": {
+    "use": "Something travels from a source to a target through a middle: light through air, heat through a wall, sound through water, signals down a wire. Each stream goes through, scatters, bounces back or is absorbed.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "source": { "type": "art", "default": "sun", "none": true },
+      "source_label": { "type": "text", "max": 18 },
+      "medium": { "type": "choice", "of": ["particles", "wall", "none"], "default": "particles" },
+      "medium_label": { "type": "text", "max": 18 },
+      "target": { "type": "art", "default": "figure", "none": true, "figure": true },
+      "target_label": { "type": "text", "max": 18 },
+      "style": { "type": "choice", "of": ["arrow", "wave"], "default": "arrow" },
+      "streams": {
+        "type": "list", "min": 1, "max": 4,
+        "item": {
+          "color": { "type": "color", "default": "blue" },
+          "does": { "type": "choice", "of": ["through", "scatter", "bounce", "absorb"], "default": "through" },
+          "label": { "type": "text", "max": 14 },
+          "at": { "type": "word" }
+        },
+        "default": [{ "color": "red", "does": "through" }, { "color": "blue", "does": "scatter" }]
+      }
+    }
+  },
+  "split": {
+    "use": "One thing goes in and splits into its parts: white light into colours, a budget into shares, a signal into channels, one cell into two.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "input_label": { "type": "text", "max": 18 },
+      "input_color": { "type": "color", "default": "white" },
+      "splitter": { "type": "art", "default": "prism", "none": true, "extra": ["prism"] },
+      "style": { "type": "choice", "of": ["band", "arrow"], "default": "band" },
+      "at": { "type": "word" },
+      "parts": {
+        "type": "list", "min": 2, "max": 7,
+        "item": { "color": { "type": "color", "default": "blue" }, "label": { "type": "text", "max": 14 } },
+        "default": [{ "color": "red" }, { "color": "orange" }, { "color": "yellow" }, { "color": "green" }, { "color": "blue" }, { "color": "violet" }]
+      }
+    }
+  },
+  "zoom_into": {
+    "use": "Zoom into an everyday thing to show what it is made of or what happens inside it: air into molecules, skin into cells, a wire into electrons.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "outer": { "type": "art", "default": "cloud" },
+      "outer_label": { "type": "text", "max": 18 },
+      "inner": { "type": "art", "default": "molecule" },
+      "inner_count": { "type": "number", "min": 3, "max": 12, "default": 7 },
+      "inner_label": { "type": "text", "max": 30 },
+      "inner_motion": { "type": "choice", "of": ["jiggle", "still", "drift", "huddle"], "default": "jiggle" },
+      "at": { "type": "word" }
+    }
+  },
+  "cause_chain": {
+    "use": "A short chain of reasons, top to bottom: A, so B, so C. Good for the payoff or to recap the mechanism.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "steps": {
+        "type": "list", "min": 2, "max": 4,
+        "item": { "text": { "type": "text", "max": 28 }, "art": { "type": "art", "none": true, "default": "none" }, "at": { "type": "word" } },
+        "default": [{ "text": "first cause" }, { "text": "so this happens" }, { "text": "so you see *this*" }]
+      }
+    }
+  },
+  "compare_two": {
+    "use": "Two things side by side: before and after, this vs that, what people think vs what is true. The right side appears on its word.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "left": {
+        "type": "group",
+        "item": { "title": { "type": "text", "max": 16 }, "art": { "type": "art", "default": "question_mark" }, "note": { "type": "text", "max": 24 }, "mark": { "type": "choice", "of": ["none", "check", "cross"], "default": "none" }, "color": { "type": "color", "default": "ink" }, "at": { "type": "word" } }
+      },
+      "right": {
+        "type": "group",
+        "item": { "title": { "type": "text", "max": 16 }, "art": { "type": "art", "default": "lightbulb" }, "note": { "type": "text", "max": 24 }, "mark": { "type": "choice", "of": ["none", "check", "cross"], "default": "none" }, "color": { "type": "color", "default": "accent" }, "at": { "type": "word" } }
+      }
+    }
+  },
+  "cycle": {
+    "use": "A loop that repeats: the water cycle, a habit loop, a feedback loop, the seasons. Each stage lights up on its word.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "steps": {
+        "type": "list", "min": 3, "max": 5,
+        "item": { "text": { "type": "text", "max": 16 }, "art": { "type": "art", "none": true, "default": "none" }, "at": { "type": "word" } },
+        "default": [{ "text": "rises", "art": "sun" }, { "text": "cools", "art": "cloud" }, { "text": "falls", "art": "rain_cloud" }]
+      }
+    }
+  },
+  "scale_compare": {
+    "use": "How much bigger or how many: a small thing next to a big one, or one item next to a crowd of N copies.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "mode": { "type": "choice", "of": ["size", "count"], "default": "size" },
+      "small": { "type": "art", "default": "ice_cube" },
+      "small_label": { "type": "text", "max": 18 },
+      "big": { "type": "art", "default": "mountain" },
+      "big_label": { "type": "text", "max": 18 },
+      "ratio": { "type": "number", "min": 1.2, "max": 1000000, "default": 10 },
+      "ratio_text": { "type": "text", "max": 14 },
+      "at": { "type": "word" }
+    }
+  },
+  "wave": {
+    "use": "Waves: sound, light, water, vibration. Show wavelength and height, compare two waves, or change one on a word.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "waves": {
+        "type": "list", "min": 1, "max": 2,
+        "item": { "color": { "type": "color", "default": "blue" }, "length": { "type": "choice", "of": ["short", "medium", "long"], "default": "medium" }, "height": { "type": "choice", "of": ["small", "medium", "big"], "default": "medium" }, "label": { "type": "text", "max": 18 } },
+        "default": [{ "color": "blue", "length": "short", "label": "blue" }, { "color": "red", "length": "long", "label": "red" }]
+      },
+      "change": { "type": "choice", "of": ["none", "shorter", "longer", "bigger", "smaller"], "default": "none" },
+      "at": { "type": "word" }
+    }
+  },
+  "transform": {
+    "use": "One thing passes through a step and comes out changed: water to ice in a freezer, hot gas to cold liquid through a valve, dough to bread in an oven. The change happens on its word; an optional gauge shows what changed (temperature, pressure, speed) sliding from one level to another.",
+    "params": {
+      "headline": { "type": "text", "max": 40 },
+      "before": { "type": "group", "item": { "art": { "type": "art", "default": "water_drop" }, "label": { "type": "text", "max": 16 }, "color": { "type": "color", "default": "red" } } },
+      "stage": { "type": "art", "none": true, "default": "none" },
+      "stage_label": { "type": "text", "max": 16 },
+      "after": { "type": "group", "item": { "art": { "type": "art", "default": "ice_cube" }, "label": { "type": "text", "max": 16 }, "color": { "type": "color", "default": "blue" } } },
+      "at": { "type": "word" },
+      "gauge": { "type": "text", "max": 20 },
+      "gauge_from": { "type": "number", "min": 0, "max": 100, "default": 90 },
+      "gauge_to": { "type": "number", "min": 0, "max": 100, "default": 15 }
+    }
+  }
+}

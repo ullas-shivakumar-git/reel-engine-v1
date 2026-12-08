@@ -7,6 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 process.env.ACE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-ai-'));
+process.env.ACE_AI_ROUNDS = '1';
 delete process.env.LLM_PROVIDER;
 const hits = [];
 const server = http.createServer((q, r) => {

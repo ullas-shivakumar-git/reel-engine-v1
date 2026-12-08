@@ -57,6 +57,21 @@ export function trendsReady(date = ymd(Date.now())) {
   }
 }
 
+/** Today's trends are collected but not picked yet (the AI was down): only the AI pick is redone. */
+export async function pickOnly(date = ymd(Date.now())) {
+  const db = openTrends();
+  try {
+    if (!db.prepare('SELECT 1 FROM daily WHERE date = ? LIMIT 1').get(date)) return null;
+    const c = cfg();
+    const n = await selectTrends(db, date, { callAI: (p) => ai({ ...p, task: 'trends' }), keep: c.picks, pool: c.pick_from });
+    log.info(`trends: AI picked ${n} of the top ${c.pick_from} (today's collection reused)`);
+    exportToday();
+    return n;
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Run the day. `get` and `callAI` can be swapped in tests; callAI = null skips the AI pick.
  * Returns a short summary.

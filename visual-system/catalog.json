@@ -3,7 +3,7 @@
   "expressions": ["neutral", "surprised", "confused", "pleased"],
   "props": ["box", "arrow", "speech_bubble", "chart", "coin", "building", "door", "question_mark", "clock", "magnifier"],
   "art": ["molecule", "ice_cube", "water_drop", "flame", "sun", "moon", "cloud", "rain_cloud", "lightning", "tree", "leaf", "mountain", "wave", "fish", "bird", "heart", "brain", "eye", "ear", "hand", "lightbulb", "gear", "phone", "laptop", "headphones", "car", "plane", "rocket", "planet", "earth", "money_note", "lock", "key", "book", "battery", "magnet", "thermometer", "cup", "glass", "fridge", "house", "sound_waves", "microscope", "cell", "atom", "crowd", "cross", "check", "star", "footprint"],
-  "backgrounds": ["plain", "outdoors", "water", "underwater", "cold", "warm", "night", "room", "city", "lab", "burst"],
+  "backgrounds": ["plain", "outdoors", "water", "underwater", "cold", "warm", "night", "room", "city", "lab", "burst", "sky_day", "sky_sunset"],
   "camera": ["none", "push_in", "pull_out", "zoom_to", "pan_left", "pan_right", "shake"],
   "loops": ["none", "float", "sway", "spin", "pulse", "shake"],
   "patterns": ["scatter", "ring", "line", "grid", "honeycomb", "pile"],

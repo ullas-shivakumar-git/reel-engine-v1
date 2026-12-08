@@ -4,7 +4,9 @@
   const SIZE = 200;
 
   function base(scale) {
-    const sw = (AC.tokNum('--line') / scale) * 1.15;
+    // the line keeps the channel's weight on screen, but small pictures get a thinner line
+    // (at most 9% of the box): otherwise a 60 px molecule is all outline, a black blob
+    const sw = Math.min((AC.tokNum('--line') / scale) * 1.15, 18);
     const line = { fill: 'none', stroke: 'var(--ink)', 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
     return { sw, line, accent: { ...line, stroke: 'var(--accent)' }, fillPaper: { ...line, fill: 'var(--paper)' } };
   }

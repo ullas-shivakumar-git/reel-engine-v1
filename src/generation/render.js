@@ -9,8 +9,9 @@ import { VISUAL_DIR, readJson } from '../core/paths.js';
 import { config } from '../core/config.js';
 import { ffmpegPath, ffprobePath, ffmpeg, run } from '../core/tools.js';
 import { log } from '../core/log.js';
+import { isKit } from './kits.js';
 
-const LIBS = ['core.js', 'figure.js', 'props.js', 'templates.js', 'stage.js', 'runtime.js'];
+const LIBS = ['core.js', 'figure.js', 'props.js', 'templates.js', 'stage.js', 'kit.js'];
 
 const inline = (v) => JSON.stringify(v).replace(/</g, '\\u003c'); // data can never close the script tag
 
@@ -26,6 +27,9 @@ export function pageHtml({ scenes, words, fps, vs, assetsBase, extra = '' }) {
   const poses = readJson(path.join(VISUAL_DIR, 'poses.json'));
   const ch = config().channel;
   const art = readJson(path.join(VISUAL_DIR, 'art.json'));
+  // only the scene kits this video uses are loaded; runtime.js comes last and builds the page
+  const used = [...new Set(scenes.map((s) => s.template))].filter(isKit).map((k) => `kits/${k}.js`);
+  const scripts = [...LIBS.map((l) => `lib/${l}`), ...used, 'lib/runtime.js'];
   return `<!doctype html>
 <html><head><meta charset="utf-8">
 <link rel="stylesheet" href="${vs('tokens.css')}">
@@ -40,7 +44,7 @@ window.__FPS__ = ${fps};
 window.__ASSETS__ = ${inline(assetsBase)};
 </script>
 </head><body><div id="stage"></div>
-${LIBS.map((l) => `<script src="${vs('lib/' + l)}"></script>`).join('\n')}${extra}
+${scripts.map((f) => `<script src="${vs(f)}"></script>`).join('\n')}${extra}
 </body></html>`;
 }
 

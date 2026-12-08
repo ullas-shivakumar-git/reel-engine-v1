@@ -55,9 +55,12 @@ export function pool() {
 
 export const aiAvailable = () => pool().length > 0;
 
-function httpError(status, text) {
+function httpError(status, text, retryAfter) {
   const e = new Error(`HTTP ${status}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
   e.status = status;
+  // "try again in N seconds": per-minute limits say how long; a short wait is just being busy
+  const wait = Number(retryAfter) || Number(/try again in (\d+(?:\.\d+)?)s/i.exec(String(text))?.[1]);
+  if (wait) e.retryAfter = Math.ceil(wait);
   return e;
 }
 
@@ -72,7 +75,7 @@ async function send({ provider, model, base: own }, { system, prompt, json, temp
       generationConfig: { ...(/^gemini-[1-3]/.test(model) && temperature != null ? { temperature } : {}), ...(json && jsonMode ? { responseMimeType: 'application/json' } : {}) },
     };
     const r = await fetch(`${p.base}/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env[p.key] }, body: JSON.stringify(body), signal });
-    if (!r.ok) throw httpError(r.status, await r.text());
+    if (!r.ok) throw httpError(r.status, await r.text(), r.headers.get('retry-after'));
     const d = await r.json();
     return d.candidates?.[0]?.content?.parts?.filter((x) => !x.thought).map((x) => x.text || '').join('') ?? '';
   }
@@ -89,7 +92,7 @@ async function send({ provider, model, base: own }, { system, prompt, json, temp
     }),
     signal,
   });
-  if (!r.ok) throw httpError(r.status, await r.text());
+  if (!r.ok) throw httpError(r.status, await r.text(), r.headers.get('retry-after'));
   const d = await r.json();
   return d.choices?.[0]?.message?.content ?? '';
 }
@@ -105,8 +108,9 @@ export function extractJson(text) {
 }
 
 /** How long to stop using a model after a failure. */
-function cooldownFor(status) {
+function cooldownFor(status, retryAfter) {
   const c = config().ai.cooldown_sec;
+  if (status === 429 && retryAfter && retryAfter <= 120) return retryAfter; // a per-minute limit: back soon
   if (status === 429) return c.rate_limited;
   if (status === 401 || status === 403 || status === 404) return c.unusable; // bad key, or the model is gone
   return c.overloaded; // 5xx, timeouts, network, not-JSON
@@ -118,7 +122,11 @@ function cooldownFor(status) {
  */
 export async function ai({ task = 'ai', system, prompt, json = true, temperature, start = 0 }) {
   // start: begin further down the pool, so different agents (round table) use different models
-  const base = pool();
+  // quality-critical tasks use only the strong models (and wait for them) when any are configured
+  const { strong = [], strong_tasks = [] } = config().ai;
+  const all = pool();
+  const strongOnly = strong_tasks.includes(task) ? all.filter((x) => strong.includes(`${x.provider}/${x.model}`)) : [];
+  const base = strongOnly.length ? strongOnly : all;
   const k = base.length ? start % base.length : 0;
   const list = [...base.slice(k), ...base.slice(0, k)];
   if (!list.length) throw new AIUnavailable('No AI provider configured. Add a free key to .env (see .env.example), then: ace ai test');
@@ -129,8 +137,19 @@ export async function ai({ task = 'ai', system, prompt, json = true, temperature
   const logCall = d.prepare('INSERT INTO calls (at, task, provider, model, ok, status, ms, prompt_chars, reply_chars, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const cool = d.prepare('INSERT INTO cooldown (provider, model, until, reason) VALUES (?, ?, ?, ?) ON CONFLICT (provider, model) DO UPDATE SET until = excluded.until, reason = excluded.reason');
   const errors = [];
+  const { round_wait_sec = 45 } = config().ai;
+  const rounds = Number(process.env.ACE_AI_ROUNDS || config().ai.rounds || 3); // tests set ACE_AI_ROUNDS=1
+  // when every model is only busy (5xx, timeouts), wait and go round the pool again
+  const tries = [];
+  for (let r = 0; r < rounds; r++) tries.push(...order.slice(0, config().ai.max_attempts).map((t, i) => ({ ...t, round: r, first: i === 0 })));
   try {
-    for (const target of order.slice(0, config().ai.max_attempts)) {
+    for (const target of tries) {
+      if (target.round > 0 && target.first) {
+        if (!errors.some((e) => e.busy)) break; // nothing is just busy: waiting will not help
+        const wait = Math.max(round_wait_sec * target.round, ...errors.map((e) => e.wait || 0));
+        log.warn(`AI is busy everywhere; waiting ${wait}s, then trying again`);
+        await new Promise((ok) => setTimeout(ok, wait * 1000));
+      }
       const t0 = Date.now();
       let status = null;
       try {
@@ -150,16 +169,57 @@ export async function ai({ task = 'ai', system, prompt, json = true, temperature
         status = e.status ?? (e.name === 'TimeoutError' ? 504 : null);
         const msg = e.name === 'TimeoutError' ? 'timed out' : e.message;
         logCall.run(now(), task, target.provider, target.model, 0, status, Date.now() - t0, prompt.length, null, msg.slice(0, 300));
-        cool.run(target.provider, target.model, new Date(Date.now() + cooldownFor(status) * 1000).toISOString(), msg.slice(0, 120));
-        errors.push(`${target.provider}/${target.model}: ${msg.slice(0, 100)}`);
+        cool.run(target.provider, target.model, new Date(Date.now() + cooldownFor(status, e.retryAfter) * 1000).toISOString(), msg.slice(0, 120));
+        errors.push({ busy: status == null || status >= 500 || (status === 429 && e.retryAfter <= 120), wait: e.retryAfter, text: `${target.provider}/${target.model}: ${msg.slice(0, 100)}` });
         log.debug(`ai:${task} ${target.provider}/${target.model} failed (${msg.slice(0, 100)})`);
-        if (target !== order.at(-1)) log.warn(`AI busy or failing, trying another model`);
       }
     }
   } finally {
     d.close();
   }
-  throw new AIUnavailable(`Every AI provider failed for "${task}":\n  ${errors.join('\n  ')}`);
+  log.debug(`ai:${task} all failed:\n  ${errors.map((e) => e.text).join('\n  ')}`);
+  throw new AIUnavailable(`No AI model could answer "${task}" (${errors.every((e) => e.busy) ? 'all busy' : 'errors'}; details: ace ai)`);
+}
+
+/**
+ * AI that looks at a picture or a video (with its sound). Only Gemini does this on a free tier, so
+ * this tries the Gemini models in the pool, in order. media: [{ mime: 'video/mp4', data: Buffer }],
+ * each under ~15 MB (sent inline). Returns parsed JSON. Throws AIUnavailable when none can answer.
+ */
+export async function aiVision({ task = 'vision', system, prompt, media = [] }) {
+  const list = pool().filter((x) => PROVIDERS[x.provider]?.kind === 'gemini');
+  if (!list.length) throw new AIUnavailable('Looking at video needs a Gemini key in .env (GEMINI_API_KEY, free at aistudio.google.com).');
+  const p = PROVIDERS.gemini;
+  const d = db();
+  const now = () => new Date().toISOString();
+  const logCall = d.prepare('INSERT INTO calls (at, task, provider, model, ok, status, ms, prompt_chars, reply_chars, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const errors = [];
+  try {
+    for (const target of list) {
+      const t0 = Date.now();
+      try {
+        const body = {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [...media.map((m) => ({ inline_data: { mime_type: m.mime, data: Buffer.from(m.data).toString('base64') } })), { text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        };
+        const r = await fetch(`${p.base}/models/${target.model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env[p.key] }, body: JSON.stringify(body), signal: AbortSignal.timeout(config().ai.timeout_sec * 1000) });
+        if (!r.ok) throw httpError(r.status, await r.text(), r.headers.get('retry-after'));
+        const j = await r.json();
+        const text = j.candidates?.[0]?.content?.parts?.filter((x) => !x.thought).map((x) => x.text || '').join('') ?? '';
+        const out = extractJson(text);
+        logCall.run(now(), task, target.provider, target.model, 1, 200, Date.now() - t0, prompt.length, text.length, null);
+        return out;
+      } catch (e) {
+        const msg = e.name === 'TimeoutError' ? 'timed out' : e.message;
+        logCall.run(now(), task, target.provider, target.model, 0, e.status ?? null, Date.now() - t0, prompt.length, null, msg.slice(0, 300));
+        errors.push(`${target.model}: ${msg.slice(0, 120)}`);
+      }
+    }
+  } finally {
+    d.close();
+  }
+  throw new AIUnavailable(`No Gemini model could look at the video (${errors.join(' | ').slice(0, 300)})`);
 }
 
 /** Recent calls, for `ace ai`. */

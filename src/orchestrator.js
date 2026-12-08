@@ -11,7 +11,8 @@ import { probeDuration } from './core/tools.js';
 import { llmAvailable } from './llm/index.js';
 
 
-import { findRecording, findRetakes, spliceRetakes, cleanVoice } from './voice/process.js';
+import { findRecording, findRetakes, spliceRetakes, cleanVoice, levelVoice } from './voice/process.js';
+import { aiVoiceOn, speakScript, beatsFromSpans, estimateWords } from './voice/tts.js';
 import { transcribeWords, mapBeats } from './voice/align.js';
 import { measure, coach, writeCoachReport, pauseSurgery, paceFactors, applyPace } from './voice/director.js';
 import { decode, writeWav } from './voice/pcm.js';
@@ -19,6 +20,10 @@ import { designScenes, finaliseScenes, assertInvariants } from './generation/sce
 import { composeHtml, renderVideo, stillFrame, videoQc } from './generation/render.js';
 import { assemble, validateOutput } from './generation/assemble.js';
 import { publish } from './publish/publish.js';
+import { makeSoundPlan, mixSound } from './sound/index.js';
+
+/** A short fingerprint of the shots, so a sound plan is only reused for the same shots. */
+export const scenesKey = (scenes) => scenes.map((x) => `${x.beat_id}:${x.template}:${x.start.toFixed(2)}`).join('|');
 
 export class Blocked extends Error {
   constructor(msg, extra = {}) {
@@ -31,14 +36,29 @@ const A = (s, f) => artifact(s, f);
 const J = (s, f) => readJson(A(s, f));
 
 // ---------------- Phase B: GENERATION ----------------
-// Starts when your recording (vo.wav) arrives. One AI call: the animation.
+// Starts when your recording (vo.wav) arrives, or straight away with the AI voice. One AI call: the animation.
+
+/**
+ * Who speaks this run: your recording if vo.wav is in the run folder, otherwise the AI voice
+ * (when "voice.source" is "ai" in engine.config.json, the default).
+ */
+const usesAiVoice = (s) => !findRecording(runDir(s.job_id)) && aiVoiceOn();
 
 const GENERATION = [
   {
     name: 'voice',
-    cap: 180,
+    cap: 600, // the AI voice takes about a minute for a 60 s script (first run: + model download)
     async run(s) {
       const dir = runDir(s.job_id);
+      if (usesAiVoice(s)) {
+        // the words are frozen once you approve them in Studio; the voice is made from those words
+        if (!s.script_approved_at) throw new Blocked('approve the script in Studio first (step 1), then make the voice');
+        // AI voice: speak each line, then only level the loudness. The microphone clean-up chain
+        // (denoise, gate, de-ess…) is for real recordings and would only hurt a clean AI voice.
+        const info = await speakScript(J(s, 'script.json').beats, A(s, 'vo_ai.wav'), A(s, 'vo_ai.json'));
+        await levelVoice(A(s, 'vo_ai.wav'), A(s, 'vo_clean.wav'));
+        return { voice: 'ai', speaker: info.voice, processed_audio: 'vo_clean.wav', raw_sec: info.total_sec };
+      }
       const rec = findRecording(dir);
       if (!rec) throw new Blocked('no recording yet (vo.wav)');
       let src = rec;
@@ -64,8 +84,26 @@ const GENERATION = [
     async run(s) {
       const dir = runDir(s.job_id);
       const script = J(s, 'script.json');
-      const words = await transcribeWords(A(s, 'vo_clean.wav'), dir);
       const total = await probeDuration(A(s, 'vo_clean.wav'));
+      if (usesAiVoice(s)) {
+        // AI voice: the line boundaries are exact (each line was spoken on its own). Whisper only
+        // adds the time of each word, for cue words and captions.
+        const info = J(s, 'vo_ai.json');
+        let words, source = 'whisper';
+        try {
+          words = await transcribeWords(A(s, 'vo_clean.wav'), dir);
+        } catch (e) {
+          log.warn(`align: whisper failed (${e.message.split('\n')[0]}); word times are estimated from line lengths`);
+          words = estimateWords(script.beats, info.beats);
+          source = 'estimated';
+        }
+        const beats = beatsFromSpans(info.beats, total);
+        // how well whisper heard the AI: for information only, never a reason to stop
+        const diff = source === 'whisper' ? mapBeats(script.beats, words, total).transcript_diff : null;
+        writeJson(A(s, 'timings_raw.json'), { audio: 'vo_clean.wav', total_sec: round(total), beats, words, word_source: source, transcript_diff: diff });
+        return { words: words.length, word_source: source, transcript_diff: diff };
+      }
+      const words = await transcribeWords(A(s, 'vo_clean.wav'), dir);
       const mapped = mapBeats(script.beats, words, total);
       writeJson(A(s, 'timings_raw.json'), { audio: 'vo_clean.wav', total_sec: round(total), beats: mapped.beats, words, transcript_diff: mapped.transcript_diff });
       const cfgV = config().voice;
@@ -80,9 +118,26 @@ const GENERATION = [
     name: 'director',
     cap: 240,
     async run(s) {
-      const d = config().voice.director;
       const script = J(s, 'script.json');
       const tr = J(s, 'timings_raw.json');
+      if (usesAiVoice(s)) {
+        // AI voice: nothing to coach or correct. The timings from alignment are final.
+        fs.copyFileSync(A(s, 'vo_clean.wav'), A(s, 'vo_final.wav'));
+        writeJson(A(s, 'timings.json'), {
+          raw_audio: 'vo_ai.wav',
+          processed_audio: 'vo_final.wav',
+          total_sec: tr.total_sec,
+          beats: tr.beats.map((b) => ({ id: b.id, start: b.start, end: b.end, speech_start: b.speech_start, speech_end: b.speech_end })),
+          words: tr.words,
+          transcript_diff: tr.transcript_diff,
+        });
+        const max = config().voice.max_sec;
+        if (tr.total_sec > max) {
+          throw new Blocked(`the AI read is ${tr.total_sec.toFixed(1)}s, over the ${max}s limit. Shorten the script (Reword line in Studio), or raise "voice.tts.speed" a little.`);
+        }
+        return { voice: 'ai', total_sec: tr.total_sec, retake_suggested: [] };
+      }
+      const d = config().voice.director;
       const samples = await decode(A(s, 'vo_clean.wav'));
       const metrics = measure(samples, tr.beats, script.beats);
       const notes = coach(metrics, d);
@@ -128,7 +183,8 @@ const GENERATION = [
     },
   },
   {
-    // the heavy AI work happens here, for one video, with everything Ideation learned + real word timings
+    // Shots come from, in order: Studio (board.json, what you directed), the shot sheet Ideation
+    // planned (dossier.json "shots"), and an AI call only for beats that still have no shot.
     name: 'animation',
     cap: 300,
     async run(s) {
@@ -138,11 +194,13 @@ const GENERATION = [
       const dossier = readJson(A(s, 'dossier.json'), null);
       let raw;
       const cached = A(s, 'scenes_raw.json');
-      const board = readJson(A(s, 'board.json'), null); // directed in Studio: use it as is
-      if (board?.shots?.length) raw = { scenes: board.shots, source: 'studio' };
+      // directed in Studio: use it as is. A board marked planned:false is only the rough draft
+      // Studio shows before the voice exists; the shot planner replaces it.
+      const board = readJson(A(s, 'board.json'), null);
+      if (board?.shots?.length && board.planned !== false) raw = { scenes: board.shots, source: 'studio' };
       else if (fs.existsSync(cached) && J(s, 'scenes_raw.json').beats === script.beats.length && !(J(s, 'scenes_raw.json').source === 'heuristic' && llmAvailable())) raw = J(s, 'scenes_raw.json');
       else {
-        raw = await designScenes(s, { concept, script, timings, dossier });
+        raw = await designScenes(s, { concept, script, timings, dossier, planned: Array.isArray(dossier?.shots) ? dossier.shots : [] });
         raw.beats = script.beats.length;
         writeJson(cached, raw);
       }
@@ -183,6 +241,22 @@ const GENERATION = [
     },
   },
   {
+    // the Sound Engine: action, emotion and ambience sounds on spoken words (sound.json).
+    // Kept if you already planned them in Studio (the pilot) and the shots have not changed since.
+    name: 'sound',
+    cap: 300,
+    async run(s) {
+      const script = J(s, 'script.json');
+      const timings = J(s, 'timings.json');
+      const { scenes } = J(s, 'scenes.json');
+      const have = readJson(A(s, 'sound.json'), null);
+      const fresh = have?.for_scenes === scenesKey(scenes);
+      const plan = fresh ? have : await makeSoundPlan(s, { script, scenes, timings });
+      if (!fresh) writeJson(A(s, 'sound.json'), { ...plan, for_scenes: scenesKey(scenes) });
+      return { cues: plan.cues.length, beds: plan.beds.length, source: plan.source, kept: Boolean(fresh) };
+    },
+  },
+  {
     // empty for now: the explainer and story formats are voice-only
     name: 'music',
     cap: 10,
@@ -195,11 +269,18 @@ const GENERATION = [
     cap: 240,
     async run(s) {
       const timings = J(s, 'timings.json');
-      const r = await assemble({ videoFile: A(s, 'video.mp4'), voiceFile: A(s, 'vo_final.wav'), totalSec: timings.total_sec, outFile: A(s, 'final.mp4'), workDir: runDir(s.job_id), seed: s.job_id, music: false });
+      // voice + planned sounds first, so loudness is set on the whole mix
+      const plan = readJson(A(s, 'sound.json'), null);
+      let voiceFile = A(s, 'vo_final.wav'), sounds = 0;
+      if (plan && (plan.cues.length || plan.beds.length)) {
+        sounds = (await mixSound({ voiceFile, plan, totalSec: timings.total_sec, outFile: A(s, 'vo_sound.wav') })).sounds;
+        voiceFile = A(s, 'vo_sound.wav');
+      }
+      const r = await assemble({ videoFile: A(s, 'video.mp4'), voiceFile, totalSec: timings.total_sec, outFile: A(s, 'final.mp4'), workDir: runDir(s.job_id), seed: s.job_id, music: false });
       const v = await validateOutput(A(s, 'final.mp4'));
       writeJson(A(s, 'validation.json'), v);
       if (!v.ok) throw new Blocked(`output validation failed: ${v.issues.join('; ')}`, { exit: 'built_not_published' });
-      return { music: r.music, loudness: r.loudness, duration: round(v.duration, 2), size_mb: v.size_mb };
+      return { music: r.music, sounds, loudness: r.loudness, duration: round(v.duration, 2), size_mb: v.size_mb };
     },
   },
   {
@@ -216,8 +297,11 @@ const GENERATION = [
     async run(s) {
       const script = J(s, 'script.json');
       const concept = J(s, 'concept.json');
+      // sounds that need a credit (for example CC BY) are credited in the description automatically
+      const credits = readJson(A(s, 'sound.json'), null)?.credits || [];
+      const metadata = credits.length ? { ...script.metadata, description: `${script.metadata.description || ''}\n\nSounds: ${credits.join('; ')}`.trim() } : script.metadata;
       try {
-        const r = await publish({ state: s, finalFile: A(s, 'final.mp4'), thumbFile: A(s, 'thumbnail.png'), metadata: script.metadata, slug: concept.topic_slug });
+        const r = await publish({ state: s, finalFile: A(s, 'final.mp4'), thumbFile: A(s, 'thumbnail.png'), metadata, slug: concept.topic_slug });
         return { ...r, at: new Date().toISOString() };
       } catch (e) {
         throw new Blocked(`publish failed: ${e.message}`, { exit: 'built_not_published' });

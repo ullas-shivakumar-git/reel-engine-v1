@@ -75,6 +75,32 @@ function cleanLayer(L, cat, fixes, id) {
   return o;
 }
 
+/**
+ * Keep a layer inside the frame: its centre moves in until the whole object fits.
+ * Size is a % of the frame width; the stage is about 940 x 1100 px, so a 30% object
+ * (~324 px) needs its centre at least ~17 units from the left and right edges.
+ */
+function keepInside(o, fixes, id) {
+  if (o.kind === 'swarm' || o.kind === 'text') return o;
+  const halfX = Math.min(50, (o.size / 2) * (1080 / 940));
+  const halfY = Math.min(50, (o.size / 2) * (1080 / 1100) * (o.kind === 'figure' ? 0.98 : 1));
+  const x = Math.min(100 - halfX, Math.max(halfX, o.x)), y = Math.min(100, Math.max(halfY, o.y));
+  if (Math.abs(x - o.x) > 3 || Math.abs(y - o.y) > 3) fixes.push(`${id}: ${o.name || o.kind} moved inside the frame`);
+  return { ...o, x: Math.round(x), y: Math.round(y) };
+}
+
 export function cleanComposition(d, cat, fixes, id) {
-  return { ...(str(d.headline, 50) ? { headline: str(d.headline, 50) } : {}), layers: (Array.isArray(d.layers) ? d.layers : []).slice(0, 8).map((L) => cleanLayer(L, cat, fixes, id)).filter(Boolean) };
+  const layers = [];
+  for (const L of (Array.isArray(d.layers) ? d.layers : []).slice(0, 8)) {
+    const o = cleanLayer(L, cat, fixes, id);
+    if (!o) continue;
+    const placed = keepInside(o, fixes, id);
+    // the same picture twice in nearly the same place reads as a mistake (two suns on top of each other)
+    if (placed.name && layers.some((q) => q.name === placed.name && q.kind === placed.kind && !q.at && !placed.at && Math.hypot(q.x - placed.x, q.y - placed.y) < 15)) {
+      fixes.push(`${id}: duplicate ${placed.name} dropped`);
+      continue;
+    }
+    layers.push(placed);
+  }
+  return { ...(str(d.headline, 50) ? { headline: str(d.headline, 50) } : {}), layers };
 }

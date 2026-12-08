@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AnythingClub Studio</title>
 <style>
-:root { --bg: #1d1d22; --p: #2a2a32; --p2: #3d3d48; --on: #f5f2ea; --dim: #b9b7c0; --hot: #ff5a36; --ok: #8fd0a5; }
+:root { --bg: #1d1d22; --p: #2a2a32; --p2: #3d3d48; --on: #f5f2ea; --dim: #b9b7c0; --hot: #ff5a36; --ok: #8fd0a5; --warn: #f2c418; --bad: #ff8a6e; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--on); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--p2); }
 header h1 { font-size: 16px; margin: 0; }
 header .sp { flex: 1; }
-main { display: grid; grid-template-columns: 330px minmax(0, 1fr) 340px; gap: 22px; padding: 16px 20px; align-items: start; }
+main { display: grid; grid-template-columns: 330px minmax(0, 1fr) 360px; gap: 22px; padding: 16px 20px; align-items: start; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: var(--p); border: 1px solid var(--p2); border-radius: 8px; padding: 7px 12px; min-height: 38px; }
 button:hover:not(:disabled) { background: var(--p2); }
@@ -50,7 +50,55 @@ section > .lab:first-child { margin-top: 0; }
 .sh.ok { border-top-color: var(--ok); }
 .sh.now { border-color: var(--hot); background: var(--p2); }
 .sh span { color: var(--dim); display: block; }
+.sh i { font-style: normal; color: var(--warn); }
 fieldset { border: 0; padding: 0; margin: 0; }
+/* the steps: script → voice → shots → pilot → build → review */
+#steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--p2); }
+#steps .st { display: flex; gap: 8px; align-items: center; }
+#steps .st b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--p2); font-size: 13px; }
+#steps .st.done b { background: var(--ok); color: #1d1d22; }
+#steps .st.next { border-color: var(--hot); }
+#steps .arrow { color: #6b6b78; }
+#job { margin-left: 8px; color: var(--dim); font-size: 14px; }
+#job.err { color: var(--bad); }
+/* tabs on the right */
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.tabs button.on { border-color: var(--hot); background: var(--p2); }
+/* kit settings form */
+.kf { border-left: 3px solid var(--p2); padding-left: 10px; margin: 8px 0; }
+.kf .row { margin: 4px 0; }
+/* panels that replace the main view: script, video, shot sheet */
+.panel { padding: 0 20px 24px; }
+.panel h2 { font-size: 17px; margin: 14px 0 6px; }
+#sheetgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.card { text-align: left; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.card .frame { width: 100%; aspect-ratio: 9/16; pointer-events: none; }
+.card b { font-size: 13px; color: var(--dim); font-weight: 600; }
+.card span { font-size: 14px; line-height: 1.35; }
+.card.ok { border-color: var(--ok); }
+.line { border: 1px solid var(--p2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; max-width: 900px; }
+.line .role { color: var(--dim); font-size: 13px; }
+.line p { margin: 4px 0; }
+.line .pic { color: var(--dim); font-size: 14px; }
+.line .gap { color: var(--warn); font-size: 14px; }
+video { width: 330px; aspect-ratio: 9/16; background: #000; border-radius: 12px; }
+/* review notes */
+.note { border: 1px solid var(--p2); border-left: 4px solid var(--p2); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+.note.block { border-left-color: var(--bad); }
+.note.fix { border-left-color: var(--warn); }
+.note.polish { border-left-color: #6b6b78; }
+.note.done { opacity: .55; }
+.note .meta { color: var(--dim); font-size: 13px; }
+.note .row { margin: 6px 0 0; }
+.note button { min-height: 30px; padding: 3px 9px; font-size: 13px; }
+.bars { display: flex; gap: 3px; align-items: flex-end; height: 60px; margin: 6px 0; }
+.bars div { flex: 1; background: var(--ok); border-radius: 3px 3px 0 0; position: relative; }
+.bars div.maybe { background: var(--warn); }
+.bars div.gone { background: var(--bad); }
+#chatlog { max-height: 280px; overflow-y: auto; font-size: 14px; }
+#chatlog p { margin: 6px 0; }
+#chatlog .me { color: var(--on); }
+#chatlog .ai { color: var(--dim); }
 @media (max-width: 1080px) { main { grid-template-columns: 330px minmax(0, 1fr); } #right { grid-column: 1 / -1; } }
 @media (max-width: 720px) { main { grid-template-columns: 1fr; } .ideas { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -61,10 +109,19 @@ fieldset { border: 0; padding: 0; margin: 0; }
   <select id="runs" style="width:auto;max-width:320px" aria-label="Video"></select>
   <span id="info" class="dim"></span>
   <span class="sp"></span>
+  <button id="sheet">Shot sheet</button>
   <button id="undo">Undo</button>
   <button id="finish">AI redraws unapproved lines</button>
-  <button id="build" class="go">Build video</button>
 </header>
+<nav id="steps" aria-label="Steps">
+  <button class="st" data-step="script"><b>1</b>Script</button><span class="arrow">→</span>
+  <button class="st" data-step="voice"><b>2</b>Voice</button><span class="arrow">→</span>
+  <button class="st" data-step="shots"><b>3</b>Shots</button><span class="arrow">→</span>
+  <button class="st" data-step="pilot"><b>4</b>Pilot</button><span class="arrow">→</span>
+  <button class="st" data-step="build"><b>5</b>Build</button><span class="arrow">→</span>
+  <button class="st" data-step="review"><b>6</b>Review</button>
+  <span id="job" role="status"></span>
+</nav>
 <main>
   <section>
     <div class="frame" id="main"><iframe id="pv" title="Preview"></iframe></div>
@@ -89,31 +146,66 @@ fieldset { border: 0; padding: 0; margin: 0; }
     <div class="ideas" id="ideas"></div>
   </section>
   <section id="right">
-    <p class="lab">Tell the AI what to change</p>
-    <div class="row"><input id="fb" placeholder="Make the gap look bigger" aria-label="Feedback" style="flex:1;width:auto"><button id="send" class="go">Send</button></div>
     <div class="row"><button id="ap" class="go">Approve, next shot</button><button id="unl" hidden>Unlock</button></div>
     <p id="say" role="status"></p>
-    <fieldset id="ed">
-      <div class="two">
-        <label class="lab">Background<select id="bg"></select></label>
-        <label class="lab">Camera<select id="cam"></select></label>
-      </div>
-      <div id="texts"></div>
-      <p class="lab">Objects in this shot</p>
-      <div id="layers"></div>
-      <div id="lay" class="two" hidden>
-        <label class="lab">Size<input type="range" id="sz" min="8" max="92"></label>
-        <label class="lab">Motion<select id="loop"></select></label>
-        <label class="lab">Appears on word<select id="at"></select></label>
-        <label class="lab">Enters by<select id="ent"></select></label>
-      </div>
-      <p class="lab">Add</p>
-      <div class="row"><select id="add" style="flex:1 1 140px;width:auto" aria-label="Object to add"></select><button id="addb">Add</button></div>
-      <label class="lab">Your own image<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label>
-    </fieldset>
+    <div class="tabs" role="tablist">
+      <button data-tab="set" class="on">Settings</button>
+      <button data-tab="chat">Chat</button>
+      <button data-tab="rev">Review <span id="revn"></span></button>
+    </div>
+    <div id="tab-set">
+      <fieldset id="ed">
+        <label class="lab">Picture<select id="tpl"></select></label>
+        <p id="tpluse" class="dim" style="font-size:14px;margin:4px 0 0"></p>
+        <div id="kit"></div>
+        <div class="two">
+          <label class="lab">Background<select id="bg"></select></label>
+          <label class="lab">Camera<select id="cam"></select></label>
+        </div>
+        <div id="texts"></div>
+        <p class="lab">Objects in this shot</p>
+        <div id="layers"></div>
+        <div id="lay" class="two" hidden>
+          <label class="lab">Size<input type="range" id="sz" min="8" max="92"></label>
+          <label class="lab">Motion<select id="loop"></select></label>
+          <label class="lab">Appears on word<select id="at"></select></label>
+          <label class="lab">Enters by<select id="ent"></select></label>
+        </div>
+        <p class="lab">Add</p>
+        <div class="row"><select id="add" style="flex:1 1 140px;width:auto" aria-label="Object to add"></select><button id="addb">Add</button></div>
+        <label class="lab">Your own image<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label>
+      </fieldset>
+    </div>
+    <div id="tab-chat" hidden>
+      <p class="lab">Tell the AI what to change in this shot</p>
+      <div id="chatlog"></div>
+      <div class="row"><input id="fb" placeholder="Make the gap look bigger" aria-label="Feedback" style="flex:1;width:auto"><button id="send" class="go">Send</button></div>
+    </div>
+    <div id="tab-rev" hidden>
+      <div class="row"><button id="runrev" class="go">Run review</button><label class="dim"><input type="checkbox" id="revai" checked style="width:auto;min-height:0"> with AI</label><label class="dim"><input type="checkbox" id="revall" style="width:auto;min-height:0"> show closed</label></div>
+      <div id="viewer"></div>
+      <div id="notes"></div>
+      <div id="desc"></div>
+    </div>
   </section>
 </main>
 <div id="strip"></div>
+<section id="sheetview" class="panel" hidden>
+  <p class="lab">Shot sheet: every shot with its line. Click a shot to edit it. Read it top to bottom: does each picture show what its line says?</p>
+  <div id="sheetgrid"></div>
+</section>
+<section id="scriptview" class="panel" hidden>
+  <h2>Step 1 · The script</h2>
+  <p class="dim">Read it as a listener. Each line shows the storyboard's picture idea and any notes from the spoken check. Approving freezes the words: the voice is made from them.</p>
+  <div id="scriptlines"></div>
+  <div class="row"><button id="approvescript" class="go">Approve the script</button><button id="unapprovescript">Unlock the script</button><button class="back">Back to the shots</button></div>
+</section>
+<section id="mediaview" class="panel" hidden>
+  <h2 id="mediatitle"></h2>
+  <p id="mediahelp" class="dim"></p>
+  <video id="player" controls playsinline></video>
+  <div class="row"><button id="approvepilot" class="go">Approve the look</button><button id="remake"></button><button class="back">Back to the shots</button></div>
+</section>
 <script src="/ui.js"></script>
 </body>
 </html>

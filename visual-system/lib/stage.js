@@ -4,6 +4,7 @@
   const W = 1080, SAFE = AC.SAFE, Z = AC.ZONES;
 
   // ---------- backgrounds (pale tints, so ink and captions stay readable) ----------
+  let skyIds = 0; // each sky gradient needs its own id in the page
   AC.background = function (root, name) {
     if (!name || name === 'plain') return;
     const svg = AC.svg('svg', { viewBox: '-120 -120 1320 2160', width: 1320, height: 2160, class: 'ac-bg' }, root);
@@ -35,6 +36,20 @@
         for (let x = -120; x <= 1200; x += 90) path(`M${x} -120V2040`, 'none', shade, 3);
         for (let y = -120; y <= 2040; y += 90) path(`M-120 ${y}H1200`, 'none', shade, 3);
         break;
+      case 'sky_day':
+      case 'sky_sunset': {
+        // a sky that fades from deep at the top to pale at the horizon, then plain ground,
+        // so captions below the horizon stay on paper and readable
+        const id = 'sky' + ++skyIds;
+        const grad = AC.svg('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, AC.svg('defs', {}, svg));
+        const kind = name === 'sky_day' ? 'day' : 'sunset';
+        AC.svg('stop', { offset: '0', 'stop-color': `var(--sky-${kind}-top)` }, grad);
+        AC.svg('stop', { offset: '1', 'stop-color': `var(--sky-${kind}-low)` }, grad);
+        rect(-120, G + 120, `url(#${id})`);
+        path(`M-120 ${G}Q300 ${G - 50} 640 ${G - 10}T1200 ${G - 20}V2040H-120Z`, 'var(--paper)');
+        path(`M-120 ${G}Q300 ${G - 50} 640 ${G - 10}T1200 ${G - 20}`, 'none', 'var(--muted)', 5);
+        break;
+      }
       case 'burst':
         for (let i = 0; i < 16; i += 1) {
           const a = (i / 16) * Math.PI * 2, b = a + Math.PI / 16;

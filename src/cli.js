@@ -8,6 +8,7 @@ import { createRun, loadState, saveState, listRuns, resolveJob, artifact } from 
 import { log } from './core/log.js';
 import { runGeneration, retryPublish, isStale } from './orchestrator.js';
 import { findRecording, findRetakes } from './voice/process.js';
+import { aiVoiceOn } from './voice/tts.js';
 import { measureAll, buildRecord } from './publish/measure.js';
 import { writeRecord } from './signal/performance.js';
 import { doctor } from './doctor.js';
@@ -29,6 +30,8 @@ const HELP = `AnythingClub Engine v1
   Phase A: IDEATION (automatic, about 8 AI calls)
   ace ideate                     trends -> 8 ideas -> 4 storyboards -> 2 stories -> round table -> 1 script
   ace ideate status              how far today's ideation got, and why ideas dropped out
+      --new                      start a fresh ideation instead of resuming a failed one
+      --from storyboard|story|roundtable|script   redo the latest ideation from that stage (ideas kept)
   ace trends [--list] [--no-ai]  collect today's trends (IN + US) and let AI pick 20 (--list: just show them)
 
   you: read script.txt and save vo.wav in the run folder
@@ -65,7 +68,12 @@ function printRun(s, detail = false) {
 }
 
 function done(s) {
-  if (s.exit === 'awaiting_audio') {
+  if (s.exit === 'awaiting_audio' && aiVoiceOn()) {
+    console.log(`\nIdeation complete. Job ${s.job_id.slice(0, 8)} is ready.`);
+    console.log(`  Check:  ${artifact(s, 'facts.md')}`);
+    console.log(`  Build:  ace resume ${s.job_id.slice(0, 8)}   (the AI voice reads the script; or open \`ace studio\` first)`);
+    console.log(`  Own voice instead: save ${path.join(runDir(s.job_id), 'vo.wav')} before building.`);
+  } else if (s.exit === 'awaiting_audio') {
     console.log(`\nIdeation complete. Job ${s.job_id.slice(0, 8)} is waiting for your voice.`);
     console.log(`  Read:   ${artifact(s, 'script.txt')}`);
     console.log(`  Check:  ${artifact(s, 'facts.md')}`);
@@ -80,13 +88,14 @@ async function cmdGenerate(id) {
   if (!s.completed.includes('ideation')) return printRun(s, true); // not made by Ideation
   if (s.exit === 'built_not_published') return printRun(await retryPublish(jobId), true);
   const dir = runDir(jobId);
-  if (!findRecording(dir)) return done(s);
+  // no recording: with the AI voice on, the AI speaks the script; otherwise wait for vo.wav
+  if (!findRecording(dir) && !aiVoiceOn()) return done(s);
   const retakes = findRetakes(dir);
   let from = flags.from;
   if (!from && retakes.length) from = 'voice';
   if (!from && s.exit === 'shipped') {
     const rec = findRecording(dir);
-    if (fs.statSync(rec).mtimeMs > Date.parse(s.shipped_at || 0)) from = 'voice';
+    if (rec && fs.statSync(rec).mtimeMs > Date.parse(s.shipped_at || 0)) from = 'voice';
     else return printRun(s, true);
   }
   if (!from && s.blocked?.stage) from = s.blocked.stage === 'align' || s.blocked.stage === 'director' ? 'voice' : s.blocked.stage;
@@ -192,7 +201,7 @@ async function cmdIdeate() {
         ${d.why_out}` : ''}`);
     return;
   }
-  const r = await runIdeation();
+  const r = await runIdeation({ fresh: Boolean(flags.new), from: flags.from || null });
   const s = loadState(r.job_id);
   console.log(`
 Ideation done: "${r.winner}" (${r.format}), ${r.ai_calls} AI calls.`);
@@ -230,6 +239,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  log.error(e.stack || e.message);
+  log.error(process.env.ACE_DEBUG === '1' ? e.stack || e.message : `${e.message}  (details: ACE_DEBUG=1)`);
   process.exit(1);
 });

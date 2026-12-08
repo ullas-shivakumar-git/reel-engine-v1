@@ -140,11 +140,13 @@ async function play(all) {
 function draw(keep = 850) {
   const v = S.v, s = shot(), b = beat(), sc = scene();
   const done = v.shots.filter((x) => x.status === 'approved').length;
-  $('info').textContent = `${done} of ${v.shots.length} shots approved. ${v.draft ? 'Estimated timing until you record.' : 'Timed to your recording.'} ${v.ai ? `AI requests ${v.calls} of ${v.maxCalls}.` : 'No AI key.'}`;
+  const timing = v.draft ? 'Estimated timing (no voice yet).' : v.flow.ai_voice ? 'Timed to the AI voice.' : 'Timed to your recording.';
+  $('info').textContent = `${done} of ${v.shots.length} shots approved. ${timing} ${v.planned ? '' : 'Rough draft: plan the shots after the voice. '}${v.ai ? `AI requests ${v.calls} of ${v.maxCalls}.` : 'No AI key.'}`;
   $('undo').disabled = !v.canUndo;
-  $('build').disabled = Boolean(v.build?.running);
   $('finish').disabled = !v.ai;
   $('editline').disabled = v.recorded;
+  drawSteps();
+  drawReview();
   const locked = s.status === 'approved';
   $('ed').disabled = locked;
   for (const i of ['rm', 'cont', 'jump', 'send']) $(i).disabled = locked;
@@ -188,13 +190,15 @@ function draw(keep = 850) {
     return el('button', { className: 'idea', onclick: async () => { S.layer = null; if (await act('use', { n })) play(false); } }, frame, el('b', { textContent: x.title }), el('span', { textContent: x.why }));
   }));
 
+  // shots with open review notes on their line get a mark, so problems are visible from the strip
+  const flagged = new Set(openNotes().map((n) => n.beat));
   $('strip').replaceChildren(...v.shots.map((x, i) => {
     const text = v.beats.find((q) => q.id === x.beat_id).text.split(' ').slice(0, 4).join(' ');
     const shown = v.scenes.some((q) => q.uid === x.uid);
     return el('button', {
       className: `sh ${x.status === 'approved' ? 'ok ' : ''}${x.uid === S.uid ? 'now' : ''}`,
       onclick: () => { stop(); S.uid = x.uid; S.layer = null; say(''); draw(); },
-    }, `${i + 1}. ${text}`, el('span', { textContent: !shown ? 'No room, not shown' : x.status === 'approved' ? 'Approved' : x.at ? `From "${x.at}"` : 'Draft' }));
+    }, `${i + 1}. ${text}`, el('span', {}, !shown ? 'No room, not shown' : x.status === 'approved' ? 'Approved' : x.at ? `From "${x.at}"` : 'Draft', flagged.has(x.beat_id) ? el('i', { textContent: ' · notes' }) : ''));
   }));
   $('strip').querySelector('.now')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   edit();
@@ -205,9 +209,16 @@ function edit() {
   const s = shot(), c = S.cat;
   options($('bg'), c.backgrounds, s.bg || 'plain');
   options($('cam'), c.camera, s.camera?.move || (typeof s.camera === 'string' ? s.camera : 'none'));
+  // the picture type: scene kits first, then the other templates
+  const kitNames = Object.keys(c.kits || {});
+  const others = Object.keys(c.templates).filter((t) => !kitNames.includes(t));
+  options($('tpl'), [...kitNames.map((k) => [k, `kit: ${k}`]), ...others.map((t) => [t, t])], s.template);
+  $('tpluse').textContent = c.templates[s.template]?.use || '';
+  const isKit = kitNames.includes(s.template);
+  $('kit').replaceChildren(...(isKit ? kitForm(c.kits[s.template].params) : []));
   const free = s.template === 'composition';
   const layers = free ? s.data.layers || [] : [];
-  const keys = Object.keys(s.data || {}).filter((k) => ['string', 'number'].includes(typeof s.data[k]));
+  const keys = isKit ? [] : Object.keys(s.data || {}).filter((k) => ['string', 'number'].includes(typeof s.data[k]));
   if (free && !keys.includes('headline')) keys.unshift('headline');
   $('texts').replaceChildren(...keys.map((k) => el('label', { className: 'lab', textContent: nice(k) }, el('input', {
     value: s.data[k] ?? '',
@@ -217,7 +228,7 @@ function edit() {
       act('update', { shot: n });
     },
   }))));
-  $('layers').replaceChildren(...(layers.length ? layers.map((l, i) => el('div', { className: 'layer' },
+  $('layers').replaceChildren(...(isKit ? [el('p', { className: 'dim', textContent: 'A scene kit draws itself from the settings above. Adding an object turns it into a free layout.' })] : layers.length ? layers.map((l, i) => el('div', { className: 'layer' },
     el('button', { className: S.layer === i ? 'on' : '', textContent: nice(l.text || l.label || l.name || l.src || l.pose || l.kind) + (l.kind === 'swarm' ? ` x${l.n || 9}` : ''), onclick: () => { S.layer = i; edit(); } }),
     el('button', {
       textContent: 'Remove',
@@ -240,7 +251,309 @@ function edit() {
   options($('at'), [['', 'at the start'], ...ws.map((w) => [w, w])], l.at || '');
 }
 
+// ---------- scene kit settings: one field per setting in visual-system/kits/kits.json ----------
+const SWATCH = { white: '#fff3c4', red: '#e5383b', orange: '#f28c28', yellow: '#f2c418', green: '#3aa856', blue: '#2f6fe0', violet: '#8a4fd8', ink: '#1d1d22', accent: '#ff5a36', muted: '#8b8a90' };
+const lineWords = () => [...new Set(beat().text.split(/\s+/).map((w) => w.replace(/[^\w'-]/g, '')).filter((w) => w.length > 2))];
+
+/**
+ * The form for a kit's settings. It edits one copy of the settings (`data`); every change
+ * saves the whole copy, and the page redraws from what the server cleaned.
+ */
+function kitForm(schema) {
+  const data = copy(scene()?.data || shot().data || {}); // the cleaned settings, defaults filled in
+  const save = () => act('update', { shot: { ...copy(shot()), data } });
+  return Object.entries(schema).map(([key, spec]) => field(key, spec, data, key, save));
+}
+
+/** Defaults for a new list item: each field's own default, if it has one. */
+const itemDefaults = (item) => Object.fromEntries(Object.entries(item).filter(([, sp]) => sp.default !== undefined).map(([k, sp]) => [k, copy(sp.default)]));
+
+function field(label, spec, obj, key, save) {
+  const v = obj[key];
+  const wrap = (input) => el('label', { className: 'lab', textContent: nice(label) }, input);
+  const change = (val) => {
+    if (val === '' || val == null || Number.isNaN(val)) delete obj[key];
+    else obj[key] = val;
+    save();
+  };
+  const select = (list, cur) => {
+    const sel = el('select');
+    options(sel, list, cur);
+    sel.onchange = (e) => change(e.target.value);
+    return sel;
+  };
+  switch (spec.type) {
+    case 'text':
+      return wrap(el('input', { value: v ?? '', maxLength: spec.max, placeholder: 'empty (wrap one word in *stars* for colour)', onchange: (e) => change(e.target.value.trim()) }));
+    case 'word': {
+      // the moment it happens: a word of this line, or automatic timing
+      const words = lineWords();
+      return wrap(select([['', 'automatic'], ...(v && !words.includes(v) ? [v] : []), ...words].map((w) => (Array.isArray(w) ? w : [w, w])), v || ''));
+    }
+    case 'color': {
+      const sel = select(S.cat.kit_colors || Object.keys(SWATCH), v);
+      sel.style.borderLeft = `16px solid ${SWATCH[v] || '#888'}`;
+      return wrap(sel);
+    }
+    case 'choice':
+      return wrap(select(spec.of, v));
+    case 'number':
+      return wrap(el('input', { type: 'number', min: spec.min, max: spec.max, step: 'any', value: v ?? '', onchange: (e) => change(Number(e.target.value)) }));
+    case 'bool':
+      return wrap(el('input', { type: 'checkbox', checked: Boolean(v), style: 'width:auto;min-height:0', onchange: (e) => change(e.target.checked) }));
+    case 'art':
+      return wrap(select([...(spec.none ? ['none'] : []), ...(spec.figure ? ['figure'] : []), ...(spec.extra || []), ...S.cat.art, ...S.cat.props.filter((p) => p !== 'speech_bubble')], v || 'none'));
+    case 'group': {
+      const inner = obj[key] || (obj[key] = {});
+      return el('div', { className: 'kf' }, el('p', { className: 'lab', textContent: nice(label) }), ...Object.entries(spec.item).map(([k, sp]) => field(k, sp, inner, k, save)));
+    }
+    case 'list': {
+      const list = obj[key] || (obj[key] = []);
+      const box = el('div', { className: 'kf' }, el('p', { className: 'lab', textContent: `${nice(label)}: ${list.length} of up to ${spec.max}` }));
+      list.forEach((item, i) => {
+        const remove = list.length > (spec.min || 0) ? el('button', { textContent: `Remove ${i + 1}`, onclick: () => { list.splice(i, 1); save(); } }) : '';
+        box.append(el('div', { className: 'kf' }, el('p', { className: 'dim', textContent: `${i + 1}.` }), ...Object.entries(spec.item).map(([k, sp]) => field(k, sp, item, k, save)), remove));
+      });
+      if (list.length < spec.max) box.append(el('button', { textContent: 'Add one', onclick: () => { list.push(list.length ? copy(list.at(-1)) : itemDefaults(spec.item)); save(); } }));
+      return box;
+    }
+  }
+  return '';
+}
+
+// ---------- shot sheet: a still of every shot next to its line ----------
+function drawSheet() {
+  const v = S.v;
+  $('sheetgrid').replaceChildren(...v.shots.map((x, i) => {
+    const b = v.beats.find((q) => q.id === x.beat_id);
+    const sc = v.scenes.find((q) => q.uid === x.uid);
+    const f = el('iframe', { title: `Shot ${i + 1}`, tabIndex: -1, loading: 'lazy' });
+    const frame = el('div', { className: 'frame' }, f);
+    f.onload = async () => {
+      await f.contentWindow.__ready;
+      fit(f, frame.clientWidth);
+      if (sc) f.contentWindow.__seek(sc.start + sc.duration * 0.9); // the finished picture
+    };
+    f.src = sc ? `/preview/${S.id}?only=${x.uid}&v=${v.v}` : 'about:blank';
+    const kind = S.cat.kits?.[x.template] ? `kit: ${x.template}` : x.template;
+    return el('button', {
+      className: `card${x.status === 'approved' ? ' ok' : ''}`,
+      onclick: () => { showSheet(false); stop(); S.uid = x.uid; S.layer = null; say(''); draw(); },
+    }, frame, el('b', { textContent: `${i + 1}. ${b.id} · ${kind}${x.status === 'approved' ? ' · approved' : ''}${sc ? '' : ' · no room, not shown'}` }), el('span', { textContent: x.at ? `from "${x.at}": ${b.text}` : b.text }));
+  }));
+}
+/** Show one full-width panel (shot sheet, script, video) in place of the shot editor, or none. */
+function showPanel(name) {
+  for (const p of ['sheetview', 'scriptview', 'mediaview']) $(p).hidden = p !== name;
+  document.querySelector('main').hidden = Boolean(name);
+  $('strip').hidden = name === 'scriptview' || name === 'mediaview';
+  $('sheet').textContent = name === 'sheetview' ? 'Back to the shot' : 'Shot sheet';
+  if (name) stop();
+  if (name === 'sheetview') drawSheet();
+  if (name === 'scriptview') drawScript();
+  if (name !== 'mediaview') $('player').pause?.();
+}
+const showSheet = (on) => showPanel(on ? 'sheetview' : null);
+$('sheet').onclick = () => showSheet($('sheetview').hidden);
+for (const b of document.querySelectorAll('.back')) b.onclick = () => showPanel(null);
+
+// ---------- the steps: script → voice → shots → pilot → build → review ----------
+const STEP = {
+  script: { done: 'Script approved', todo: 'Read and approve the script' },
+  voice: { done: 'Voice ready', todo: 'Make the voice' },
+  shots: { done: 'Shots planned', todo: 'Plan the shots on the voice' },
+  pilot: { done: 'Look approved', todo: 'Make and approve a 20 s pilot' },
+  build: { done: 'Video built', todo: 'Build the whole video' },
+  review: { done: 'Reviewed', todo: 'Review the video' },
+};
+function drawSteps() {
+  const f = S.v.flow;
+  for (const b of document.querySelectorAll('#steps .st')) {
+    const k = b.dataset.step;
+    b.classList.toggle('done', Boolean(f[k]));
+    b.classList.toggle('next', f.next === k);
+    b.title = f[k] ? STEP[k].done : STEP[k].todo;
+  }
+  const j = S.v.job;
+  $('job').textContent = j ? j.message : f.next === 'done' ? 'All steps done.' : `Next: ${STEP[f.next].todo.toLowerCase()}.`;
+  $('job').className = j && j.ok === false ? 'err' : '';
+}
+/** Start a long task on the server, then follow it until it finishes. */
+async function runJob(action, data = {}) {
+  const r = await call(action, data);
+  if (r) { drawSteps(); follow(); }
+}
+async function follow() {
+  const r = await fetch(`/api/${S.id}`);
+  if (!r.ok) return;
+  const v = await r.json();
+  const was = S.v.job;
+  S.v.job = v.job;
+  drawSteps();
+  if (v.job?.running) return setTimeout(follow, 2500);
+  S.v = v;
+  draw();
+  // when a task ends, show what it made
+  if (v.job?.ok && v.job.kind === 'pilot') showMedia('pilot');
+  if (v.job?.ok && v.job.kind === 'build') showMedia('final');
+  if (v.job?.kind === 'review') tab('rev');
+  if (was?.running) say(v.job?.message || '', v.job?.ok === false);
+}
+for (const b of document.querySelectorAll('#steps .st')) b.onclick = () => stepClick(b.dataset.step);
+function stepClick(k) {
+  const f = S.v.flow;
+  if (k === 'script') return showPanel('scriptview');
+  if (k === 'voice') return f.script ? runJob('voice') : (showPanel('scriptview'), say('Approve the script first.', true));
+  if (k === 'shots') return f.voice ? runJob('plan') : say('Make the voice first: shots are planned on the real word times.', true);
+  if (k === 'pilot') return !f.shots ? say('Plan the shots first.', true) : f.pilot_made ? showMedia('pilot') : runJob('pilot');
+  if (k === 'build') return f.build ? showMedia('final') : runJob('build');
+  if (k === 'review') { showPanel(null); tab('rev'); }
+}
+
+// step 1: the whole script, line by line, with the spoken-check notes
+function drawScript() {
+  const v = S.v, sc = v.script;
+  const notesFor = (id) => v.review.notes.filter((n) => n.beat === id && n.gate === 'R2' && n.status === 'open');
+  $('scriptlines').replaceChildren(
+    ...(sc.facts.length ? [el('p', { className: 'dim', textContent: `Facts it relies on: ${sc.facts.map((f) => f.fact).join(' · ')}` })] : []),
+    ...sc.beats.map((b) => {
+      const box = el('div', { className: 'line' },
+        el('span', { className: 'role', textContent: `${b.id} · ${b.role}` }),
+        el('p', { textContent: b.text }),
+        b.visual ? el('p', { className: 'pic', textContent: `Picture idea: ${b.visual}` }) : '',
+        b.drawable ? '' : el('p', { className: 'gap', textContent: 'The storyboard could not draw this with the arsenal (a missing kit).' }),
+        ...notesFor(b.id).map((n) => el('p', { className: 'gap', textContent: `Note: ${n.issue}${n.fix_hint ? ` → ${n.fix_hint}` : ''}` })));
+      if (!v.recorded) {
+        const area = el('textarea', { rows: 2, value: b.text, hidden: true });
+        const save = el('button', { textContent: 'Save', hidden: true, onclick: async () => { if (await call('line', { beat_id: b.id, text: area.value })) drawScript(); } });
+        const edit = el('button', { textContent: 'Reword', onclick: () => { area.hidden = save.hidden = false; edit.hidden = true; area.focus(); } });
+        box.append(area, el('div', { className: 'row' }, edit, save));
+      }
+      return box;
+    }));
+  $('approvescript').hidden = Boolean(sc.approved_at) || v.recorded;
+  $('unapprovescript').hidden = !sc.approved_at || v.flow.voice;
+}
+$('approvescript').onclick = async () => { if (await call('approve_script', { on: true })) { drawScript(); drawSteps(); } };
+$('unapprovescript').onclick = async () => { if (await call('approve_script', { on: false })) { drawScript(); drawSteps(); } };
+
+// the pilot and the finished video
+function showMedia(kind) {
+  showPanel('mediaview');
+  const pilot = kind === 'pilot';
+  $('mediatitle').textContent = pilot ? 'Step 4 · The pilot (first ~20 seconds)' : 'Step 5 · The finished video';
+  $('mediahelp').textContent = pilot ? 'Watch it with sound. If the look, timing and sound are right, approve it and build the whole video. If not, go back and change the shots.' : 'This is what gets published. Next: run the review (step 6).';
+  $('player').src = `/media/${S.id}/${pilot ? 'pilot' : 'final'}.mp4?t=${Date.now()}`;
+  $('approvepilot').hidden = !pilot || S.v.flow.pilot;
+  $('remake').textContent = pilot ? 'Make a new pilot' : 'Build again';
+  $('remake').onclick = () => { showPanel(null); runJob(pilot ? 'pilot' : 'build'); };
+}
+$('approvepilot').onclick = async () => { if (await call('approve_pilot', { on: true })) { drawSteps(); showMedia('pilot'); } };
+
+// ---------- right panel: Settings / Chat / Review ----------
+function tab(name) {
+  for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const t of ['set', 'chat', 'rev']) $(`tab-${t}`).hidden = t !== name;
+}
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => tab(b.dataset.tab);
+const chatLine = (who, text) => { if (text) { $('chatlog').append(el('p', { className: who, textContent: `${who === 'me' ? 'You' : 'AI'}: ${text}` })); $('chatlog').scrollTop = 1e6; } };
+
+const openNotes = () => (S.v?.review?.notes || []).filter((n) => n.status === 'open');
+const SEV = { block: 'Must fix', fix: 'Fix', polish: 'Polish' };
+/** Go to the moment a note points at: the shot of its line, at its time. */
+function goTo(n) {
+  const sc = S.v.scenes.filter((x) => x.beat_id === n.beat);
+  const at = n.at ?? sc[0]?.start;
+  const hit = sc.find((x) => at >= x.start && at < x.start + x.duration) || sc[0];
+  if (!hit) return;
+  showPanel(null);
+  S.uid = hit.uid;
+  S.layer = null;
+  draw(Math.round(((Math.max(hit.start, Math.min(at, hit.start + hit.duration)) - hit.start) / hit.duration) * 1000));
+  tab('rev');
+}
+function drawReview() {
+  const v = S.v, all = v.review?.notes || [];
+  const list = $('revall').checked ? all : all.filter((n) => n.status === 'open');
+  $('revn').textContent = openNotes().length ? `(${openNotes().length})` : '';
+  $('notes').replaceChildren(...(list.length ? list.map((n) => {
+    const reason = el('input', { placeholder: 'Why is it wrong? (teaches the reviewer)', hidden: true });
+    const box = el('div', { className: `note ${n.severity}${n.status !== 'open' ? ' done' : ''}` },
+      el('div', { className: 'meta', textContent: `${SEV[n.severity]} · ${n.gate} · ${n.beat || 'whole video'}${n.at != null ? ` · ${n.at.toFixed(1)} s` : ''} · ${n.by}${n.status !== 'open' ? ` · ${n.status}${n.dismiss_reason ? `: ${n.dismiss_reason}` : ''}` : ''}` }),
+      el('div', { textContent: n.issue }),
+      n.evidence ? el('div', { className: 'meta', textContent: n.evidence }) : '',
+      n.fix_hint ? el('div', { className: 'meta', textContent: `Fix: ${n.fix_hint}` }) : '');
+    const row = el('div', { className: 'row' });
+    if (n.beat) row.append(el('button', { textContent: 'Go to', onclick: () => goTo(n) }));
+    if (n.status === 'open') {
+      if (n.beat && v.ai) row.append(el('button', { textContent: 'Ask AI to fix', onclick: () => askFix(n) }));
+      row.append(el('button', { textContent: 'Fixed', onclick: () => noteStatus(n, 'fixed') }));
+      const dismiss = el('button', { textContent: 'Dismiss', onclick: () => {
+        if (reason.hidden) { reason.hidden = false; reason.focus(); dismiss.textContent = 'Dismiss with this reason'; } else noteStatus(n, 'dismissed', reason.value);
+      } });
+      row.append(dismiss);
+    } else row.append(el('button', { textContent: 'Reopen', onclick: () => noteStatus(n, 'open') }));
+    box.append(row, reason);
+    return box;
+  }) : [el('p', { className: 'dim', textContent: all.length ? 'No open notes.' : 'No review yet. Run it after planning the shots, and again after building.' })]));
+  drawViewer();
+  drawDescriber();
+}
+$('revall').onchange = drawReview;
+$('runrev').onclick = () => runJob('review', { ai: $('revai').checked });
+async function noteStatus(n, status, reason) {
+  if (await call('note', { id: n.id, status, reason })) drawReview();
+}
+/** A note with a beat goes to the AI as feedback on that line's shot; the note is then marked fixed. */
+async function askFix(n) {
+  const sc = S.v.scenes.find((x) => x.beat_id === n.beat && (n.at == null || (n.at >= x.start && n.at < x.start + x.duration))) || S.v.scenes.find((x) => x.beat_id === n.beat);
+  const target = sc && S.v.shots.find((x) => x.uid === sc.uid);
+  if (!target) return say('That line has no shot to change.', true);
+  if (target.status === 'approved') return say('That shot is approved. Unlock it first.', true);
+  S.uid = target.uid;
+  const text = `Fix this review note: ${n.issue}.${n.evidence ? ` Evidence: ${n.evidence}.` : ''}${n.fix_hint ? ` Suggested fix: ${n.fix_hint}.` : ''}`;
+  chatLine('me', text);
+  const r = await act('feedback', { text, layer: null }, 'Fixing it');
+  if (r) { chatLine('ai', r.say); await call('note', { id: n.id, status: 'fixed' }); draw(); tab('rev'); }
+}
+function drawViewer() {
+  const vw = S.v.review?.extra?.viewer;
+  if (!vw) return $('viewer').replaceChildren();
+  const bars = el('div', { className: 'bars' }, ...vw.beats.map((b) => el('div', { className: b.verdict, style: `height:${b.retained}%`, title: `${b.id}: ${b.verdict} (${b.retained}% left) ${b.reason}` })));
+  const worst = vw.beats.find((b) => b.verdict === 'gone');
+  $('viewer').replaceChildren(
+    el('p', { className: 'lab', textContent: `Viewer test${vw.from_video ? '' : ' (from the plan, not the video)'}: predicted viewers left after each line` }), bars,
+    el('p', { className: 'dim', textContent: `${vw.first3s.stop ? 'Would stop scrolling' : 'Would scroll past'}: ${vw.first3s.why || '-'}${worst ? ` · Leaves at ${worst.id}: ${worst.reason}` : ''} · Share: ${vw.share.would ? `yes, "${vw.share.say}"` : 'no'}` }));
+}
+/** The describer: what it saw per line, how well that matches the plan, and your check of it (S4). */
+function drawDescriber() {
+  const d = S.v.describer;
+  if (!d) return $('desc').replaceChildren();
+  const a = d.accuracy;
+  $('desc').replaceChildren(
+    el('p', { className: 'lab', textContent: `Describer (watched the video): lines confirmed ${a.beats_confirmed ?? '-'}%, labels seen ${a.label_recall ?? '-'}%, pictures seen ${a.art_recall ?? '-'}% · verdict: ${d.verdict}${d.owner_agrees != null ? ` · you agree on ${d.owner_agrees}%` : ''}` }),
+    ...d.beats.map((b) => {
+      const acc = a.per_beat.find((x) => x.id === b.id);
+      const rated = d.ratings[b.id];
+      return el('div', { className: 'note polish' },
+        el('div', { className: 'meta', textContent: `${b.id}${acc?.confirmed === false ? ' · plan not seen' : ''}${rated === true ? ' · you: right' : rated === false ? ' · you: wrong' : ''}` }),
+        el('div', { textContent: `${b.objects.join(', ') || '-'}${b.screen_text.length ? ` · text: ${b.screen_text.join(' | ')}` : ''}` }),
+        b.motion ? el('div', { className: 'meta', textContent: b.motion }) : '',
+        el('div', { className: 'row' },
+          el('button', { textContent: 'Right', onclick: async () => { if (await call('rate', { beat: b.id, right: true })) drawDescriber(); } }),
+          el('button', { textContent: 'Wrong', onclick: async () => { if (await call('rate', { beat: b.id, right: false })) drawDescriber(); } })));
+    }));
+}
+
 // ---------- controls ----------
+$('tpl').onchange = (e) => {
+  // a new picture type starts from its defaults (the server fills them in)
+  const n = copy(shot());
+  n.template = e.target.value;
+  n.data = n.template === 'composition' ? { layers: [{ kind: 'figure', pose: 'standing', expression: 'neutral', x: 50, y: 72, size: 50 }] } : {};
+  S.layer = null;
+  act('update', { shot: n });
+};
 function setLayer(key, val) {
   const n = copy(shot());
   if (val === '' || (key === 'loop' && val === 'none')) delete n.data.layers[S.layer][key];
@@ -289,8 +602,13 @@ const askIdeas = (mode) => act('ideas', { mode, note: $('note').value }, 'Thinki
 $('cont').onclick = () => askIdeas('continue');
 $('jump').onclick = () => askIdeas('jump');
 async function send() {
-  if (await act('feedback', { text: $('fb').value, layer: S.layer }, 'Changing the shot')) {
+  const text = $('fb').value;
+  chatLine('me', text);
+  const r = await act('feedback', { text, layer: S.layer }, 'Changing the shot');
+  if (r) {
+    chatLine('ai', r.say);
     $('fb').value = '';
+    tab('chat');
     play(false);
   }
 }
@@ -302,7 +620,7 @@ $('ap').onclick = async () => {
   const i = S.v.shots.findIndex((x) => x.uid === S.uid);
   const next = [...S.v.shots.slice(i + 1), ...S.v.shots.slice(0, i)].find((x) => x.status !== 'approved');
   if (next) S.uid = next.uid;
-  say(next ? 'Approved.' : 'Every shot is approved. Record your voice if you have not, then build.');
+  say(next ? 'Approved.' : 'Every shot is approved. Next: make the pilot (step 4).');
   S.layer = null;
   draw();
 };
@@ -310,15 +628,6 @@ $('unl').onclick = () => act('approve', { on: false });
 $('undo').onclick = () => { S.layer = null; act('undo'); };
 $('finish').onclick = () => act('finish', {}, 'Redrawing the unapproved lines');
 $('rm').onclick = () => { S.layer = null; act('remove'); };
-$('build').onclick = async () => { if (await act('build')) poll(); };
-async function poll() {
-  const v = await (await fetch(`/api/${S.id}`)).json();
-  if (!v.build) return;
-  say(v.build.message, /^(Failed|Stopped)/.test(v.build.message));
-  if (v.build.running) return setTimeout(poll, 3000);
-  S.v = v;
-  draw();
-}
 $('editline').onclick = () => {
   $('lineform').hidden = false;
   $('linetext').value = beat().text;
@@ -337,8 +646,12 @@ async function openRun(id) {
   Object.assign(S, { id, v, layer: null });
   S.uid = (v.shots.find((s) => s.status !== 'approved') || v.shots[0]).uid;
   say('');
+  $('chatlog').replaceChildren();
+  showPanel(null);
   draw();
-  if (v.build) poll();
+  if (v.job?.running) follow();
+  // a new video starts at the step it is on: an unapproved script opens the script
+  if (!v.flow.script) showPanel('scriptview');
 }
 (async () => {
   fit($('pv'), 330);

@@ -47,6 +47,12 @@ export async function spliceRetakes(rawFile, retakes, rawBeats, outFile) {
   return outFile;
 }
 
+/** AI voice: it is already clean, so only set the loudness (about −14 LUFS for Shorts). Keeps duration. */
+export async function levelVoice(src, dst) {
+  await ffmpeg(['-i', src, '-af', config().voice.loudnorm, '-ac', '1', '-ar', String(SR), '-c:a', 'pcm_s24le', dst]);
+  return dst;
+}
+
 /** Filter chain, order fixed: rumble, denoise, gate, compress, de-ess, presence, limit, loudness. */
 export async function cleanVoice(src, dst) {
   const v = config().voice;

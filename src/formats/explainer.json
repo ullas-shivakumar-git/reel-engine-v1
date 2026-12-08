@@ -3,14 +3,75 @@
   "label": "Stick-figure explainer",
   "pitch": "Answers one curious question by showing the mechanism step by step; ends on a one-line insight.",
   "voice": "narration",
-  "seconds": [40, 58],
-  "beats": [5, 10],
-  "structure": [
-    { "role": "hook", "job": "a specific surprising question or broken rule, under 2 seconds" },
-    { "role": "body", "job": "one step of the mechanism per beat, each building on the last", "repeat": true },
-    { "role": "payoff", "job": "the one-sentence insight, echoing the hook" },
-    { "role": "cta", "job": "short calm call to follow, max 9 words" }
+  "seconds": [
+    40,
+    58
   ],
-  "voice_rules": "Calm, dry, quietly funny. Short plain sentences, one idea each. Concrete images before names. No hype words, no filler. Only checkable facts. Speakable exactly as written: no brackets, emojis, symbols or URLs.",
-  "visual": "Show the mechanism happening: things move, stack, split, flow. One running metaphor. The payoff shot returns to the hook image, now understood."
+  "beats": [
+    5,
+    10
+  ],
+  "structure": [
+    {
+      "role": "hook",
+      "job": "a broken rule or specific surprise stated as a claim, under 4 seconds"
+    },
+    {
+      "role": "body",
+      "job": "one step of the mechanism per beat, each building on the last",
+      "repeat": true
+    },
+    {
+      "role": "payoff",
+      "job": "the one-sentence insight, echoing the hook"
+    },
+    {
+      "role": "cta",
+      "job": "short calm call to follow, max 9 words"
+    }
+  ],
+  "voice_rules": "Calm, dry, quietly funny commentary, spoken to the viewer. Never caption the picture: say what it means, why it happens, what is surprising. Short plain sentences, one idea each. No hype words, no filler. Only checkable facts. Speakable exactly as written: no brackets, emojis, symbols or URLs.",
+  "visual": "Show the mechanism happening with scene kits: things flow, split, zoom in, cycle, compare. One running metaphor. The payoff shot returns to the hook image, now understood, or recaps the chain of causes.",
+  "recipes": [
+    {
+      "id": "E1",
+      "label": "Mechanism inside the trend",
+      "accepts": [
+        "media",
+        "product",
+        "event",
+        "nature",
+        "concept"
+      ],
+      "instruction": "Explain the science, economics or how-it-works hidden inside this trending thing. The trend is the hook; the mechanism is what the video teaches.",
+      "example": "Dune premiere -> \"Could a sandworm that big really exist?\" (square-cube law)"
+    },
+    {
+      "id": "E2",
+      "label": "Answer an evergreen question",
+      "accepts": [
+        "question"
+      ],
+      "instruction": "Answer this question step by step, starting from the most surprising part.",
+      "example": "\"Why ice floats\" -> almost every solid sinks in its own liquid; water breaks the rule"
+    },
+    {
+      "id": "E3",
+      "label": "Trend as the door",
+      "accepts": [
+        "trend+question"
+      ],
+      "instruction": "Open with the trend, then answer the evergreen question it naturally raises. Say in \"link\" how the trend leads to the question.",
+      "example": "A trending heatwave + \"Why we sweat\" -> \"Your body has its own air conditioner\""
+    },
+    {
+      "id": "E4",
+      "label": "The number in the news",
+      "accepts": [
+        "number"
+      ],
+      "instruction": "Take the striking number in this trend and show what it really means at human scale.",
+      "example": "\"2 million views in a day\" -> \"That is a full stadium, every 40 minutes\""
+    }
+  ]
 }

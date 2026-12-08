@@ -24,6 +24,19 @@
   --tint-green: #d5e6c6;
   --tint-sun: #ffe09a;
   --tint-dusk: #dcd6ea;
+  /* light colours for scene kits (rays, spectra). Strong on purpose: a ray must read at phone size */
+  --ray-white: #fff3c4;
+  --ray-red: #e5383b;
+  --ray-orange: #f28c28;
+  --ray-yellow: #f2c418;
+  --ray-green: #3aa856;
+  --ray-blue: #2f6fe0;
+  --ray-violet: #8a4fd8;
+  /* sky backgrounds: top of the sky, near the horizon */
+  --sky-day-top: #9fd0ee;
+  --sky-day-low: #e4f2f8;
+  --sky-sunset-top: #f3a27a;
+  --sky-sunset-low: #ffe3b3;
 
   /* type */
   --font: 'AC Hand', 'Comic Sans MS', sans-serif;

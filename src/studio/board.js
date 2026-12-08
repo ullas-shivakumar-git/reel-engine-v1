@@ -6,7 +6,7 @@ import { artifact } from '../core/state.js';
 import { readJson, writeJson } from '../core/paths.js';
 import { llm } from '../llm/index.js';
 import { round } from '../core/util.js';
-import { finaliseScenes, heuristicScenes, DIRECTOR_SYSTEM, directorGuide, beatBrief, ART_WORDS } from '../generation/scenes.js';
+import { finaliseScenes, heuristicScenes, designScenes, DIRECTOR_SYSTEM, directorGuide, beatBrief, ART_WORDS } from '../generation/scenes.js';
 
 const J = (s, f, d) => readJson(artifact(s, f), d);
 const uid = () => crypto.randomBytes(4).toString('hex');
@@ -46,8 +46,36 @@ export function loadBoard(state) {
     return board;
   }
   const script = J(state, 'script.json');
-  const raw = J(state, 'scenes_raw.json', null)?.scenes || heuristicScenes(script, J(state, 'concept.json'), state.job_id);
-  return { v: 1, history: [], shots: raw.map((s) => ({ ...s, uid: uid(), status: 'draft' })) };
+  // start from: the AI's last design, else the shot sheet Ideation planned (gaps filled simply), else simple recipes
+  const fallback = heuristicScenes(script, J(state, 'concept.json'), state.job_id);
+  const planned = J(state, 'dossier.json', null)?.shots;
+  const fromSheet = Array.isArray(planned) && planned.length
+    ? script.beats.flatMap((b) => { const mine = planned.filter((s) => s.beat_id === b.id); return mine.length ? mine : fallback.filter((s) => s.beat_id === b.id); })
+    : null;
+  const fromPlanner = J(state, 'scenes_raw.json', null)?.scenes;
+  const raw = fromPlanner || fromSheet || fallback;
+  // planned:false = only a rough draft (simple recipes); "Plan shots" replaces it once the voice exists
+  return { v: 1, history: [], planned: Boolean(fromPlanner || fromSheet), shots: raw.map((s) => ({ ...s, uid: uid(), status: 'draft' })) };
+}
+
+/**
+ * The shot planner (prompt11), run from Studio after the voice exists: designs every line on the
+ * real word times. Approved shots are kept as they are; the AI designs only the other lines.
+ */
+export async function planShots(state, board) {
+  const timings = J(state, 'timings.json', null);
+  if (!timings) throw new Error('Make the voice first: shots are planned on the real word times.');
+  const script = J(state, 'script.json');
+  const approved = board.shots.filter((s) => s.status === 'approved');
+  const { scenes, source } = await designScenes(state, {
+    concept: J(state, 'concept.json'), script, timings, dossier: J(state, 'dossier.json', null), planned: approved.map(strip),
+  });
+  const keep = new Set(approved.map((s) => s.beat_id));
+  const made = scenes.filter((s) => !keep.has(s.beat_id)).map((s) => ({ ...s, uid: uid(), status: 'draft' }));
+  // in script order: approved lines exactly as they were, every other line from the planner
+  board.shots = script.beats.flatMap((b) => (keep.has(b.id) ? approved.filter((s) => s.beat_id === b.id) : made.filter((s) => s.beat_id === b.id)));
+  board.planned = true;
+  return { source, lines: script.beats.length - keep.size };
 }
 
 export function saveBoard(state, board) {

@@ -163,3 +163,9 @@
 .ac-swarm-item { position: absolute; left: 0; top: 0; }
 .ac-swarm { pointer-events: none; }
 .ac-swarm-item, .ac-hud .ac-layer { pointer-events: auto; }
+
+/* scene kits (visual-system/kits): one full-frame drawing plus text boxes on the hud */
+.ac-kit { position: absolute; left: 0; top: 0; overflow: visible; }
+.ac-kit-card { position: absolute; box-sizing: border-box; border: var(--line-thin) solid var(--ink); border-radius: var(--radius); background: var(--paper); }
+.ac-kit-thing { position: absolute; }
+.ac-kit-thing > .ac-prop { left: 0; top: 0; }

@@ -19,8 +19,9 @@
       {
         "provider": "groq",
         "models": [
-          "llama-3.3-70b-versatile",
-          "qwen/qwen3-32b"
+          "openai/gpt-oss-120b",
+          "qwen/qwen3.8-27b",
+          "openai/gpt-oss-20b"
         ]
       },
       {
@@ -48,12 +49,28 @@
       }
     ],
     "max_attempts": 8,
+    "rounds": 3,
+    "round_wait_sec": 45,
     "timeout_sec": 240,
     "cooldown_sec": {
       "overloaded": 180,
       "rate_limited": 900,
       "unusable": 86400
-    }
+    },
+    "strong": [
+      "gemini/gemini-4-hydrogen",
+      "groq/openai/gpt-oss-120b"
+    ],
+    "strong_tasks": [
+      "idea",
+      "storyboard",
+      "judge",
+      "script",
+      "trends",
+      "animation",
+      "shots"
+    ],
+    "_note_strong": "strong_tasks use only the strong models and wait for them when they are rate-limited, instead of falling back to weaker ones."
   },
   "llm": {
     "temperature": 0.8,
@@ -61,7 +78,8 @@
     "max_studio_calls": 40
   },
   "trends": {
-    "dedup_days": 90
+    "dedup_days": 90,
+    "reuse_trend_days": 14
   },
   "trend_engine": {
     "_note": "Daily scan of what is getting attention (IN + US), stored in data/trends.db. AI call 1 picks `picks` of the top `pick_from`.",
@@ -90,6 +108,12 @@
     "max_beat_words": 30
   },
   "voice": {
+    "source": "ai",
+    "tts": {
+      "voice": "am_michael",
+      "speed": 1.0,
+      "gap_sec": 0.45
+    },
     "filter_chain": [
       "highpass=f=80",
       "afftdn=nf=-25",
@@ -144,12 +168,14 @@
     "exploration_share": 0.2
   },
   "ideation": {
-    "_note": "Phase A. About 8 AI calls: idea, storyboards, stories, round table (3), script.",
+    "_note": "Phase A. ~8 AI calls. Code picks `slots` recipe slots (at least `evergreen_min` evergreen); the AI writes one idea per slot; the best `ideas` go on.",
     "max_formats": 5,
     "max_trends": 20,
     "max_evergreen": 10,
     "ideas": 8,
     "storyboards": 4,
-    "stories": 2
+    "stories": 2,
+    "slots": 12,
+    "evergreen_min": 3
   }
 }

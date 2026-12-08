@@ -190,6 +190,8 @@
       after = at;
       return Math.min(at, s.start + s.duration - 0.2);
     });
+    // the first word is there from the card's first frame: never a blank screen while the voice catches up
+    times[0] = s.start;
     return (t) => spans.forEach((sp, i) => AC.applyMotion(sp, 'pop', t, times[i], 0.3));
   };
 

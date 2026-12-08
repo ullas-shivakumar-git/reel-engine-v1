@@ -1,16 +1,18 @@
 // Scene design: one structured LLM call that picks a template per beat and fills its
 // slots. It never writes CSS. Durations come from the voice, never from the model.
-import { llm, QuotaExceeded } from '../llm/index.js';
+import { llm, llmAvailable, QuotaExceeded } from '../llm/index.js';
 import { catalog, catalogSummary } from './catalog.js';
 import { loadFormat } from '../formats/index.js';
 import { round, seededRandom, compareTokens } from '../core/util.js';
 import { cleanComposition, cleanCamera, cleanSrc } from './compose.js';
+import { isKit, cleanKit, kitBrief } from './kits.js';
 import { log } from '../core/log.js';
 
 export const DIRECTOR_SYSTEM = `You are the art director for AnythingClub, a hand-drawn stick-figure explainer channel. For each narration beat you design one or more SHOTS as JSON data. You never write CSS or HTML.
 Principles:
+- Prefer a SCENE KIT whenever one fits: kits are animated diagrams (things flowing, splitting, zooming in, cause chains, comparisons, cycles, scale, waves) that always draw cleanly. You only fill in their settings. Use "composition" only for what no kit shows (a figure reacting, a metaphor with characters).
 - SHOW the thing being said. If the line is about molecules, molecules are on screen doing what the line says. A figure pointing at a generic object is a failure.
-- Something changes on a spoken word: use "at", "move", "out" and swarm "cue" with words copied exactly from that beat.
+- Something changes on a spoken word: use "at", "move", "out" and swarm "cue" with words copied exactly from that beat. Pick the FIRST word that names the thing shown, so the picture appears as the explanation starts, not after it.
 - Use visual metaphor and dry humour: figures can BE the thing (molecules holding hands, electrons queueing).
 - Vary shot size, background and camera between neighbours. Never repeat the same layout twice in a row.
 - Nothing factually wrong in the picture.
@@ -20,11 +22,15 @@ Return JSON only.`;
 
 export function directorGuide() {
   const cat = catalog();
+  const plain = Object.fromEntries(Object.entries(cat.templates).filter(([, v]) => !v.kit));
   return `${catalogSummary()}
 Motions: ${cat.motions.join(', ')}. Loops: ${cat.loops.join(', ')}. Swarm patterns: ${cat.patterns.join(', ')}.
 
-Template slot schemas:
-${JSON.stringify(cat.templates)}
+Scene kits ("template" is the kit name, "data" is its settings; text fields may wrap one word in *asterisks* for the accent colour):
+${kitBrief()}
+
+Other templates and their slots:
+${JSON.stringify(plain)}
 Types: ${JSON.stringify(cat.types)}
 
 A shot is {"beat_id", "at", "template", "data", "enter", "exit", "bg", "camera"}.
@@ -34,9 +40,54 @@ A shot is {"beat_id", "at", "template", "data", "enter", "exit", "bg", "camera"}
 
 export const beatBrief = (script, timings) => script.beats.map((b, i) => ({ id: b.id, role: b.role, text: b.text, visual_hint: b.visual || undefined, cue: b.cue?.length ? b.cue : undefined, seconds: round(timings.beats[i].end - timings.beats[i].start, 1) }));
 
-export async function designScenes(state, { concept, script, timings, dossier = null }) {
+/** Beat ids that have at least one shot the visual system can draw. */
+export function coveredBeats(shots, cat = catalog()) {
+  const ok = (s) => s && cat.templates[s.template] && (s.template !== 'composition' || (Array.isArray(s.data?.layers) && s.data.layers.length));
+  return new Set((shots || []).filter(ok).map((s) => s.beat_id));
+}
+
+/**
+ * Shots for every beat. `planned` are shots already designed (the shot sheet from Ideation);
+ * the AI is asked only for beats that have none, and asked once more for any it skipped.
+ * Without AI capacity the missing beats get the deterministic fallback in finaliseScenes.
+ */
+export async function designScenes(state, { concept, script, timings, dossier = null, planned = [] }) {
+  const scenes = [...planned];
+  let source = planned.length ? 'shot_sheet' : 'llm';
+  for (let round = 0; round < 2; round++) {
+    const have = coveredBeats(scenes);
+    const missing = script.beats.filter((b) => !have.has(b.id)).map((b) => b.id);
+    if (!missing.length) break;
+    if (!llmAvailable()) { source = planned.length ? source : 'heuristic'; break; }
+    try {
+      log.info(`animation: AI designing ${missing.length === script.beats.length ? 'every beat' : `beats ${missing.join(', ')}`}${round ? ' (retry for beats it skipped)' : ''}`);
+      const got = await askDirector(state, { concept, script, timings, dossier, only: missing, planned: scenes });
+      scenes.push(...got.filter((s) => missing.includes(s?.beat_id)));
+      if (planned.length) source = 'shot_sheet+llm';
+    } catch (e) {
+      // with nothing planned, a broken first answer is a real failure; otherwise fill the gaps
+      if (!(e instanceof QuotaExceeded) && round === 0 && !planned.length) throw e;
+      log.warn(`scene design: the deterministic pattern fills the gaps (${e.message.split('\n')[0]})`);
+      if (!planned.length) source = 'heuristic';
+      break;
+    }
+  }
+  // keep the script's beat order: shots of one beat stay together, in the order they came
+  const order = new Map(script.beats.map((b, i) => [b.id, i]));
+  scenes.sort((a, b) => (order.get(a?.beat_id) ?? 99) - (order.get(b?.beat_id) ?? 99));
+  return { scenes, source };
+}
+
+async function askDirector(state, { concept, script, timings, dossier, only, planned }) {
   const look = dossier ? loadFormat(dossier.format)?.visual : null;
   const director = dossier?.review?.director;
+  // the real voice: each beat's words with the second they are spoken (from the beat's start),
+  // so cuts land on real pauses and pictures land on real words
+  const brief = beatBrief(script, timings).map((b, i) => {
+    const tb = timings.beats[i];
+    const spoken = (timings.words || []).filter((w) => w.start >= tb.start - 0.01 && w.start < tb.end).map((w) => `${w.w}@${round(w.start - tb.start, 1)}`);
+    return { ...b, ...(timings.draft ? {} : { spoken: spoken.join(' ') }) };
+  });
   const prompt = `Concept: ${concept.title} — ${concept.angle}
 ${concept.payoff ? `Payoff: ${concept.payoff}
 ` : ''}Facts: ${JSON.stringify(concept.key_facts || [])}
@@ -47,24 +98,19 @@ ${concept.characters?.length ? `Characters (keep each one recognisable in every 
 ${directorGuide()}
 
 Rules:
-- Cover every beat in order. Beats over 4 seconds usually get 2 shots, over 7 seconds 2 or 3.
+- Design shots for these beats only, in order: ${only.join(', ')}. Every one of them needs at least one shot.
+- Beats over 6 seconds usually get 2 shots (the second starts on a word, "at"); a kit already moves on its own words, so one kit shot can carry a long beat.
 - The hook beat must show the question itself, strikingly. The final "cta" beat is one "end_card".
-- Use "composition" for most shots. Use stat_reveal for a striking number.
-- Follow each beat's "visual_hint" (the storyboard) and cut on its "cue" words.
-
+- Follow each beat's "visual_hint" (the storyboard's picture idea) and cut on its "cue" words.
+- "spoken" lists each word with the second it is said, counted from the beat's start (word@seconds). Every "at" must be one of these words, normally said in the first half of the beat, so the picture appears as the explanation starts. A second shot in a beat starts on a word after a pause.
+- Never repeat the same kit with the same settings twice in a row.
+${planned.length ? `\nShots already made for the other beats (match their look, do not redo them): ${JSON.stringify(planned.slice(0, 12).map((s) => ({ beat_id: s.beat_id, template: s.template })))}\n` : ''}
 Beats:
-${JSON.stringify(beatBrief(script, timings), null, 1)}
+${JSON.stringify(brief.filter((b) => only.includes(b.id)), null, 1)}
 
 Return {"scenes": [shot, ...]}`;
-  try {
-    const res = await llm(state, { system: DIRECTOR_SYSTEM, prompt, label: 'animation', temperature: 0.8 });
-    if (!Array.isArray(res.scenes) || !res.scenes.length) throw new Error('scene design returned no scenes');
-    return { scenes: res.scenes, source: 'llm' };
-  } catch (e) {
-    if (!(e instanceof QuotaExceeded)) throw e;
-    log.warn(`scene design falling back to the deterministic pattern: ${e.message}`);
-    return { scenes: heuristicScenes(script, concept, state.job_id), source: 'heuristic' };
-  }
+  const res = await llm(state, { system: DIRECTOR_SYSTEM, prompt, label: 'animation', temperature: 0.7 });
+  return Array.isArray(res?.scenes) ? res.scenes : [];
 }
 
 /** Deterministic fallback: keyword-driven pose/prop choice. No model, same output every time. */
@@ -91,7 +137,9 @@ export function heuristicScenes(script, concept, seed) {
         data: { value: parseFloat(num[1].replace(/,/g, '')), suffix: num[2] ? (num[2].startsWith('p') || num[2] === '%' ? '%' : 'x') : '', label: t.split(/\s+/).slice(0, 7).join(' '), figure: { pose: 'surprised', expression: 'surprised' } },
         enter: 'pop', exit: 'none',
       };
-    if (b.role === 'payoff') return { beat_id: b.id, template: 'big_text', data: { text: t.split(/\s+/).slice(0, 10).join(' '), emphasis: (b.stress || [])[0] }, enter: 'pop', exit: 'none' };
+    // the payoff: the whole line on screen if it is short; never half a sentence
+    if (b.role === 'payoff' && t.split(/\s+/).length <= 10) return { beat_id: b.id, template: 'big_text', data: { text: t, emphasis: (b.stress || [])[0] }, enter: 'pop', exit: 'none' };
+    if (b.role === 'payoff') return { beat_id: b.id, template: 'figure_scene', data: { figure: { pose: 'pointing', expression: 'pleased' }, props: [{ name: 'lightbulb', position: 'right' }] }, enter: 'slide_up', exit: 'none' };
     const prop = propFor(t);
     const pose = /\?/.test(t) ? 'confused' : /but|actually|turns out|surprising/i.test(t) ? 'surprised' : prop ? 'pointing' : pick(['standing', 'thinking', 'walking']);
     const expression = pose === 'surprised' ? 'surprised' : pose === 'confused' ? 'confused' : pick(['neutral', 'pleased']);
@@ -154,7 +202,9 @@ export function finaliseScenes(raw, script, timings, fps) {
     }
     kept.forEach(({ s, start }, k) => {
       const f0 = Math.round(start * fps), f1 = Math.round((kept[k + 1]?.start ?? tb.end) * fps);
-      const camera = cleanCamera(s.camera, cat);
+      // A kit is laid out to fill the safe area and animates itself, so it never gets a
+      // camera move: zooming or panning would push its labels off the frame.
+      const camera = isKit(s.template) ? undefined : cleanCamera(s.camera, cat);
       scenes.push({
         id: `sc${scenes.length + 1}`, beat_id: b.id, start: f0 / fps, duration: (f1 - f0) / fps,
         template: s.template, data: s.data,
@@ -170,6 +220,7 @@ export function finaliseScenes(raw, script, timings, fps) {
 }
 
 function sanitize(template, d, cat, fixes, id) {
+  if (isKit(template)) return cleanKit(template, d, cat, fixes, id);
   const fig = (f, dflt = 'standing') => {
     if (!f || typeof f !== 'object') return { pose: dflt, expression: 'neutral' };
     let pose = Array.isArray(f.pose) ? f.pose.filter((p) => cat.poses.includes(p)).slice(0, 2) : cat.poses.includes(f.pose) ? f.pose : dflt;
@@ -202,8 +253,12 @@ function sanitize(template, d, cat, fixes, id) {
       return { headline: str(d.headline, 40) || '', items: (Array.isArray(d.items) ? d.items : []).slice(0, 4).map((x) => str(x, 40)), figure: d.figure === null ? null : d.figure ? fig(d.figure, 'pointing') : undefined };
     case 'speech_bubble':
       return { text: str(d.text, 80) || '', figure: fig(d.figure, 'pointing') };
-    case 'big_text':
-      return { text: str(d.text, 70) || '', emphasis: str(d.emphasis, 20) };
+    case 'big_text': {
+      // too long to show: cut at the last whole word and mark it, rather than stop mid-word
+      const full = String(d.text ?? '');
+      const text = full.length <= 90 ? full : `${full.slice(0, 88).replace(/\s+\S*$/, '')}…`;
+      return { text, emphasis: str(d.emphasis, 20) };
+    }
     case 'end_card':
       return { line: str(d.line, 60) };
     default:

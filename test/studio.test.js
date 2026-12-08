@@ -21,6 +21,8 @@ const { writeJson } = await import('../src/core/paths.js');
 const { parseManualScript } = await import('../src/ideation/script.js');
 const { createServer } = await import('../src/studio/server.js');
 const { DEMO_SCRIPT } = await import('../src/demo.js');
+// these tests cover the recorded-voice path (no AI voice, so "Build" must wait for vo.wav)
+(await import('../src/core/config.js')).config().voice.source = 'recording';
 
 test('direct a shot end to end', async () => {
   const s = createRun({ manual: true });
